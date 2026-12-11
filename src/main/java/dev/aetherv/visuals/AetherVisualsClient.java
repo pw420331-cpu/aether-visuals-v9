@@ -1,3 +1,4 @@
+
 package dev.aetherv.visuals;
 
 import net.fabricmc.api.ClientModInitializer;
