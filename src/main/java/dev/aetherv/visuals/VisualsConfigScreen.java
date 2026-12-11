@@ -8,48 +8,84 @@ import org.lwjgl.glfw.GLFW;
 
 public final class VisualsConfigScreen extends Screen {
 
-    // COLORS
-    private static final int BG = 0xE9080B12;
-    private static final int PANEL = 0xFF111722;
-    private static final int SIDEBAR = 0xFF0B111B;
-    private static final int CARD = 0xFF192230;
-    private static final int HOVER = 0xFF222D3C;
-    private static final int BORDER = 0x403D4A5E;
+    private static final int WHITE = 0xFFF4F6FC;
+    private static final int GRAY = 0xFF9BA5B8;
+    private static final int MUTED = 0xFF667184;
 
-    private static final int WHITE = 0xFFF5F6FA;
-    private static final int GRAY = 0xFF9BA5B5;
-    private static final int MUTED = 0xFF657184;
+    // Transparent interface
+    private static final int BG = 0x55050910;
+    private static final int PANEL = 0xCC0D121D;
+    private static final int SIDEBAR = 0xBB090E18;
+    private static final int CARD = 0xAA192231;
+    private static final int HOVER = 0xCC293447;
+    private static final int BORDER = 0x553C485D;
 
     private int page;
 
-    private int panelX, panelY, panelW, panelH;
-    private int sidebarW, contentX, contentW;
+    private int panelX, panelY;
+    private int panelW, panelH;
+
+    private int sidebarW = 65;
+    private int contentX, contentW;
+
+    private boolean dragging;
+    private double dragX, dragY;
 
     private long lastFrame;
+    private float openAnimation;
 
     private final float[] switchAnimations = new float[9];
 
-    private int accent() {
-        return 0xFFB49AFF;
-    }
+    private String search = "";
+
+    private final String[] names = {
+            "Movement Trail",
+            "Target Aura",
+            "Hit Particles",
+            "Jump Circle",
+            "3D Target Ring",
+            "China Hat",
+            "Orbiting Stars",
+            "Damage Tint"
+    };
+
+    private final String[] descriptions = {
+            "Particles follow your movement.",
+            "An orbit around nearby entities.",
+            "Particles generated on hit.",
+            "A ring appears when you land.",
+            "A marker around your targets.",
+            "Floating particles above you.",
+            "Stars circle around your player.",
+            "A subtle tint when taking damage."
+    };
+
+    private final String[] symbols = {
+            "✧", "✥", "✦", "◇",
+            "✧", "✥", "✦", "◇"
+    };
 
     public VisualsConfigScreen() {
         super(Text.literal("Aether Visuals"));
     }
 
+    private int accent() {
+        return WHITE;
+    }
+
     @Override
     protected void init() {
 
-        panelW = Math.min(1100, width - 30);
-        panelH = Math.min(650, height - 24);
+        panelW = Math.min(1050, width - 30);
+        panelH = Math.min(570, height - 24);
 
-        panelX = (width - panelW) / 2;
-        panelY = (height - panelH) / 2;
+        if (panelX == 0) {
+            panelX = (width - panelW) / 2;
+            panelY = (height - panelH) / 2;
+        }
 
-        sidebarW = 72;
-
-        contentX = panelX + sidebarW + 28;
-        contentW = panelW - sidebarW - 52;
+        clampPosition();
+        updateLayout();
 
         lastFrame = System.currentTimeMillis();
 
@@ -58,15 +94,20 @@ public final class VisualsConfigScreen extends Screen {
         }
     }
 
-    // ==========================================
-    // ANIMATION
-    // ==========================================
+    private void updateLayout() {
+        contentX = panelX + sidebarW + 28;
+        contentW = panelW - sidebarW - 55;
+    }
+
+    private void clampPosition() {
+        panelX = Math.max(0, Math.min(panelX, width - panelW));
+        panelY = Math.max(0, Math.min(panelY, height - panelH));
+    }
 
     private float animate(float current, float target,
-                          float speed, float delta) {
-
+                          float speed, float dt) {
         return current + (target - current)
-                * (1f - (float) Math.exp(-speed * delta));
+                * (1f - (float) Math.exp(-speed * dt));
     }
 
     private int mix(int a, int b, float t) {
@@ -89,148 +130,75 @@ public final class VisualsConfigScreen extends Screen {
                 | (int)(ab + (bb - ab) * t);
     }
 
-    // ==========================================
-    // ROUNDED RECTANGLE
-    // ==========================================
-
-    private void drawRounded(
-            DrawContext ctx,
-            int x,
-            int y,
-            int w,
-            int h,
-            int radius,
-            int color
-    ) {
-
-        if (w <= 0 || h <= 0) return;
-
-        radius = Math.max(0, Math.min(radius,
-                Math.min(w / 2, h / 2)));
-
-        for (int i = 0; i < h; i++) {
-
-            float top = i < radius
-                    ? radius - i - 0.5f : 0;
-
-            float bottom = i >= h - radius
-                    ? i - (h - radius) + 0.5f : 0;
-
-            float distance = Math.max(top, bottom);
-
-            int inset = 0;
-
-            if (distance > 0) {
-                inset = (int) Math.ceil(
-                        radius - Math.sqrt(
-                                Math.max(0,
-                                        radius * radius - distance * distance)
-                        )
-                );
-            }
-
-            if (x + inset < x + w - inset) {
-                ctx.fill(
-                        x + inset,
-                        y + i,
-                        x + w - inset,
-                        y + i + 1,
-                        color
-                );
-            }
-        }
-    }
-
-    // ==========================================
-    // MAIN RENDER
-    // ==========================================
-
     @Override
-    public void render(
-            DrawContext ctx,
-            int mouseX,
-            int mouseY,
-            float delta
-    ) {
+    public void render(DrawContext ctx, int mouseX,
+                       int mouseY, float delta) {
 
         long now = System.currentTimeMillis();
 
-        float dt = Math.min(
-                (now - lastFrame) / 1000f,
-                0.05f
-        );
-
+        float dt = Math.min((now - lastFrame) / 1000f, 0.05f);
         lastFrame = now;
+
+        openAnimation = animate(openAnimation, 1f, 8f, dt);
+
+        updateLayout();
+
+        // Transparent world background
+        ctx.fill(0, 0, width, height, BG);
+
+        int px = panelX;
+        int py = panelY;
 
         int accent = accent();
 
-        // Background
-        ctx.fill(0, 0, width, height, BG);
-
         // Main panel
-        drawRounded(
-                ctx,
-                panelX,
-                panelY,
-                panelW,
-                panelH,
-                8,
-                PANEL
-        );
+        ctx.fill(px - 1, py - 1,
+                px + panelW + 1, py + panelH + 1,
+                0x55000000);
 
-        // Top accent
-        ctx.fill(
-                panelX + 8,
-                panelY,
-                panelX + panelW - 8,
-                panelY + 3,
-                accent
-        );
+        ctx.fill(px, py, px + panelW, py + panelH, PANEL);
+
+        // Top highlight
+        ctx.fill(px, py, px + panelW, py + 2, accent);
 
         // Sidebar
-        ctx.fill(
-                panelX,
-                panelY + 3,
-                panelX + sidebarW,
-                panelY + panelH - 3,
-                SIDEBAR
-        );
+        ctx.fill(px, py + 2,
+                px + sidebarW, py + panelH, SIDEBAR);
 
-        ctx.fill(
-                panelX + sidebarW,
-                panelY + 15,
-                panelX + sidebarW + 1,
-                panelY + panelH - 15,
-                BORDER
-        );
+        ctx.fill(px + sidebarW, py + 10,
+                px + sidebarW + 1, py + panelH - 10, BORDER);
 
         // Logo
         ctx.drawCenteredTextWithShadow(
                 textRenderer,
-                Text.literal("A"),
-                panelX + sidebarW / 2,
-                panelY + 27,
-                accent
+                Text.literal("✧"),
+                px + sidebarW / 2,
+                py + 25,
+                WHITE
         );
-
-        ctx.fill(
-                panelX + 15,
-                panelY + 68,
-                panelX + sidebarW - 15,
-                panelY + 69,
-                BORDER
-        );
-
-        // Navigation
-        nav(ctx, mouseX, mouseY, 0, "✦", panelY + 115);
-        nav(ctx, mouseX, mouseY, 1, "▣", panelY + 177);
-        nav(ctx, mouseX, mouseY, 2, "⚙", panelY + 239);
 
         ctx.drawCenteredTextWithShadow(
                 textRenderer,
+                Text.literal("A"),
+                px + sidebarW / 2,
+                py + 42,
+                WHITE
+        );
+
+        ctx.fill(px + 16, py + 75,
+                px + sidebarW - 16, py + 76, BORDER);
+
+        // Navigation
+        nav(ctx, mouseX, mouseY, 0, "✧", py + 105);
+        nav(ctx, mouseX, mouseY, 1, "▣", py + 151);
+        nav(ctx, mouseX, mouseY, 2, "⚙", py + 197);
+
+        // Sidebar footer
+        ctx.drawCenteredTextWithShadow(
+                textRenderer,
                 Text.literal("•"),
-                panelX + sidebarW / 2,
-                panelY + panelH - 30,
+                px + sidebarW / 2,
+                py + panelH - 30,
                 MUTED
         );
 
@@ -242,16 +210,16 @@ public final class VisualsConfigScreen extends Screen {
         };
 
         String subtitle = switch (page) {
-            case 0 -> "Manage your Aether visual modules.";
-            case 1 -> "Customize your in-game HUD.";
-            default -> "Customize your interface.";
+            case 0 -> "Customize your visual modules.";
+            case 1 -> "Configure your Aether HUD.";
+            default -> "Personalize your interface.";
         };
 
         ctx.drawTextWithShadow(
                 textRenderer,
                 Text.literal(title),
                 contentX,
-                panelY + 22,
+                py + 24,
                 WHITE
         );
 
@@ -259,54 +227,35 @@ public final class VisualsConfigScreen extends Screen {
                 textRenderer,
                 Text.literal(subtitle),
                 contentX,
-                panelY + 40,
+                py + 43,
                 GRAY,
                 false
         );
 
-        // Module counter
-        if (page == 0) {
-
-            String counter = "8/8";
-
-            drawRounded(
-                    ctx,
-                    contentX + 130,
-                    panelY + 14,
-                    54,
-                    29,
-                    5,
-                    CARD
-            );
-
-            ctx.drawCenteredTextWithShadow(
-                    textRenderer,
-                    Text.literal(counter),
-                    contentX + 157,
-                    panelY + 24,
-                    WHITE
-            );
-        }
-
         // Brand
-        String brand = "AETHER VISUALS";
+        String brand = "A E T H E R   V I S U A L S";
 
         ctx.drawText(
                 textRenderer,
                 Text.literal(brand),
-                panelX + panelW - textRenderer.getWidth(brand) - 25,
-                panelY + 26,
-                accent,
+                px + panelW - textRenderer.getWidth(brand) - 25,
+                py + 27,
+                WHITE,
                 false
         );
 
-        ctx.fill(
-                contentX,
-                panelY + 59,
-                panelX + panelW - 22,
-                panelY + 60,
-                BORDER
+        // Drag hint
+        ctx.drawText(
+                textRenderer,
+                Text.literal("DRAG TO MOVE"),
+                px + panelW - 120,
+                py + 45,
+                MUTED,
+                false
         );
+
+        ctx.fill(contentX, py + 72,
+                px + panelW - 22, py + 73, BORDER);
 
         // Pages
         if (page == 0) {
@@ -318,20 +267,16 @@ public final class VisualsConfigScreen extends Screen {
         }
 
         // Footer
-        ctx.fill(
-                contentX,
-                panelY + panelH - 55,
-                panelX + panelW - 22,
-                panelY + panelH - 54,
-                BORDER
-        );
+        ctx.fill(contentX, py + panelH - 43,
+                px + panelW - 22, py + panelH - 42, BORDER);
 
-        ctx.drawTextWithShadow(
+        ctx.drawText(
                 textRenderer,
-                Text.literal("✦  A E T H E R   V I S U A L S"),
+                Text.literal("✧  A E T H E R   V I S U A L S"),
                 contentX,
-                panelY + panelH - 35,
-                accent
+                py + panelH - 29,
+                WHITE,
+                false
         );
 
         String close = "RIGHT SHIFT TO CLOSE";
@@ -339,118 +284,63 @@ public final class VisualsConfigScreen extends Screen {
         ctx.drawText(
                 textRenderer,
                 Text.literal(close),
-                panelX + panelW - textRenderer.getWidth(close) - 25,
-                panelY + panelH - 35,
-                MUTED,
+                px + panelW - textRenderer.getWidth(close) - 24,
+                py + panelH - 29,
+                GRAY,
                 false
         );
     }
 
-    // ==========================================
-    // NAVIGATION
-    // ==========================================
-
-    private void nav(
-            DrawContext ctx,
-            int mouseX,
-            int mouseY,
-            int id,
-            String icon,
-            int y
-    ) {
+    // Navigation
+    private void nav(DrawContext ctx, int mx, int my,
+                     int id, String icon, int y) {
 
         int x = panelX + 10;
         int w = sidebarW - 20;
 
         boolean selected = page == id;
-        boolean hovered = inside(mouseX, mouseY, x, y - 16, w, 46);
+        boolean hovered = inside(mx, my, x, y - 10, w, 36);
 
         if (selected) {
-
-            drawRounded(
-                    ctx,
-                    x,
-                    y - 16,
-                    w,
-                    46,
-                    6,
-                    0xFF29253C
-            );
-
-            ctx.fill(
-                    x,
-                    y - 16,
-                    x + 3,
-                    y + 30,
-                    accent()
-            );
-
+            ctx.fill(x, y - 10, x + w, y + 26, 0x553C465A);
+            ctx.fill(x, y - 10, x + 2, y + 26, WHITE);
         } else if (hovered) {
-
-            drawRounded(
-                    ctx,
-                    x,
-                    y - 16,
-                    w,
-                    46,
-                    6,
-                    CARD
-            );
+            ctx.fill(x, y - 10, x + w, y + 26, HOVER);
         }
 
         ctx.drawCenteredTextWithShadow(
                 textRenderer,
                 Text.literal(icon),
                 x + w / 2,
-                y,
-                selected ? accent() : GRAY
+                y + 2,
+                selected ? WHITE : GRAY
         );
     }
 
-    // ==========================================
-    // MODULES
-    // ==========================================
+    // Modules
+    private void renderModules(DrawContext ctx,
+                               int mx, int my, float dt) {
 
-    private void renderModules(
-            DrawContext ctx,
-            int mouseX,
-            int mouseY,
-            float dt
-    ) {
+        int enabled = 0;
+        for (int i = 0; i < 8; i++) {
+            if (getToggle(i)) enabled++;
+        }
 
-        String[] names = {
-                "Movement Trail",
-                "Target Aura",
-                "Hit Particles",
-                "Jump Circle",
-                "3D Target Ring",
-                "China Hat",
-                "Orbiting Stars",
-                "Damage Tint"
-        };
+        String count = enabled + "/8 ACTIVE";
 
-        String[] descriptions = {
-                "Particles follow your movement.",
-                "Orbit around nearby entities.",
-                "Particles generated on hit.",
-                "A ring appears when you land.",
-                "A marker around your targets.",
-                "Floating particles above you.",
-                "Stars circle around your player.",
-                "A subtle tint when taking damage."
-        };
-
-        String[] icons = {
-                "✧", "✥", "✦", "◉",
-                "◎", "✧", "✦", "◈"
-        };
+        ctx.drawText(
+                textRenderer,
+                Text.literal(count),
+                contentX,
+                panelY + 82,
+                GRAY,
+                false
+        );
 
         int gap = 14;
-
         int cardW = (contentW - gap) / 2;
-        int cardH = 64;
-
-        int startY = panelY + 78;
+        int cardH = 70;
+        int startY = panelY + 105;
 
         for (int i = 0; i < 8; i++) {
 
@@ -460,126 +350,66 @@ public final class VisualsConfigScreen extends Screen {
             int x = contentX + col * (cardW + gap);
             int y = startY + row * (cardH + 12);
 
-            drawModule(
-                    ctx,
-                    mouseX,
-                    mouseY,
-                    x,
-                    y,
-                    cardW,
-                    cardH,
-                    i,
-                    names[i],
-                    descriptions[i],
-                    icons[i],
-                    dt
-            );
+            drawModule(ctx, mx, my, x, y,
+                    cardW, cardH, i, dt);
         }
     }
 
-    // ==========================================
-    // SINGLE MODULE CARD
-    // ==========================================
-
-    private void drawModule(
-            DrawContext ctx,
-            int mouseX,
-            int mouseY,
-            int x,
-            int y,
-            int w,
-            int h,
-            int id,
-            String title,
-            String description,
-            String icon,
-            float dt
-    ) {
+    private void drawModule(DrawContext ctx,
+                            int mx, int my,
+                            int x, int y,
+                            int w, int h,
+                            int id, float dt) {
 
         boolean enabled = getToggle(id);
+        boolean hovered = inside(mx, my, x, y, w, h);
 
-        boolean hovered = inside(
-                mouseX, mouseY,
-                x, y, w, h
-        );
-
-        // Smooth switch animation
         switchAnimations[id] = animate(
                 switchAnimations[id],
                 enabled ? 1f : 0f,
-                13f,
+                14f,
                 dt
         );
 
-        float animation = switchAnimations[id];
+        float a = switchAnimations[id];
 
-        // Rounded card
-        drawRounded(
-                ctx,
-                x,
-                y,
-                w,
-                h,
-                9,
-                hovered ? HOVER : CARD
-        );
+        // Card
+        ctx.fill(x, y, x + w, y + h,
+                hovered ? HOVER : CARD);
 
-        // Bottom border
-        ctx.fill(
-                x + 10,
-                y + h - 1,
-                x + w - 10,
-                y + h,
-                BORDER
-        );
+        ctx.fill(x, y + h - 1,
+                x + w, y + h, BORDER);
 
-        // Icon background
-        drawRounded(
-                ctx,
-                x + 12,
-                y + 13,
-                38,
-                38,
-                8,
-                0xFF252D3B
-        );
-
-        // Icon
+        // Crystal icon - no square background
         ctx.drawCenteredTextWithShadow(
                 textRenderer,
-                Text.literal(icon),
-                x + 31,
+                Text.literal(symbols[id]),
+                x + 29,
                 y + 26,
                 enabled ? WHITE : GRAY
         );
 
-        // Title
+        // Module name
         ctx.drawTextWithShadow(
                 textRenderer,
-                Text.literal(title),
-                x + 62,
-                y + 13,
+                Text.literal(names[id]),
+                x + 58,
+                y + 15,
                 WHITE
         );
 
-        // Description - prevents text from covering the switch
-        int switchWidth = 40;
-        int descriptionWidth = Math.max(
-                20,
-                w - 62 - switchWidth - 90
-        );
+        // Description clipped to available width
+        int descriptionWidth = w - 145;
 
-        String trimmedDescription =
-                textRenderer.trimToWidth(
-                        description,
-                        descriptionWidth
-                );
+        String description = textRenderer.trimToWidth(
+                descriptions[id], descriptionWidth
+        );
 
         ctx.drawText(
                 textRenderer,
-                Text.literal(trimmedDescription),
-                x + 62,
-                y + 34,
+                Text.literal(description),
+                x + 58,
+                y + 35,
                 GRAY,
                 false
         );
@@ -588,91 +418,40 @@ public final class VisualsConfigScreen extends Screen {
         ctx.drawCenteredTextWithShadow(
                 textRenderer,
                 Text.literal("›"),
-                x + w - 69,
-                y + 23,
+                x + w - 65,
+                y + 24,
                 hovered ? WHITE : MUTED
         );
 
-        // White minimalist switch
-        int sw = 36;
-        int sh = 19;
+        // Animated switch
+        int sw = 34;
+        int sh = 17;
 
         int sx = x + w - 51;
         int sy = y + (h - sh) / 2;
 
-        int trackColor = mix(
-                0xFF414B5A,
-                0xFFF0F2F6,
-                animation
-        );
+        ctx.fill(sx, sy, sx + sw, sy + sh,
+                mix(0xFF414B5C, 0xFFE9EDF5, a));
 
-        drawRounded(
-                ctx,
-                sx,
-                sy,
-                sw,
-                sh,
-                10,
-                trackColor
-        );
+        int knobX = sx + 2 + (int)(a * 15);
 
-        // Animated knob
-        int knobX = sx + 2 + (int)(animation * 15);
-
-        int knobColor = mix(
-                0xFFB9C1CD,
-                0xFF303846,
-                animation
-        );
-
-        drawRounded(
-                ctx,
-                knobX,
-                sy + 3,
-                13,
-                13,
-                7,
-                knobColor
-        );
+        ctx.fill(knobX, sy + 2,
+                knobX + 13, sy + 15,
+                0xFF151B26);
     }
 
-    // ==========================================
     // HUD
-    // ==========================================
+    private void renderHud(DrawContext ctx,
+                           int mx, int my, float dt) {
 
-    private void renderHud(
-            DrawContext ctx,
-            int mouseX,
-            int mouseY,
-            float dt
-    ) {
+        drawModule(ctx, mx, my,
+                contentX, panelY + 105,
+                contentW, 70, 8, dt);
 
-        drawModule(
-                ctx,
-                mouseX,
-                mouseY,
-                contentX,
-                panelY + 78,
-                contentW,
-                64,
-                8,
-                "Minimal HUD",
-                "Display the Aether status panel in-game.",
-                "▣",
-                dt
-        );
+        int y = panelY + 200;
 
-        int y = panelY + 165;
-
-        drawRounded(
-                ctx,
-                contentX,
-                y,
-                contentW,
-                155,
-                9,
-                CARD
-        );
+        ctx.fill(contentX, y,
+                contentX + contentW, y + 145, CARD);
 
         ctx.drawTextWithShadow(
                 textRenderer,
@@ -682,160 +461,83 @@ public final class VisualsConfigScreen extends Screen {
                 WHITE
         );
 
-        // Preview panel
         int px = contentX + 18;
         int py = y + 48;
 
-        drawRounded(
-                ctx,
-                px,
-                py,
-                210,
-                80,
-                8,
-                SIDEBAR
-        );
+        ctx.fill(px, py, px + 205, py + 76,
+                0xBB090E18);
 
-        ctx.fill(
-                px,
-                py + 8,
-                px + 2,
-                py + 72,
-                accent()
-        );
+        ctx.fill(px, py, px + 2, py + 76, WHITE);
 
         ctx.drawTextWithShadow(
                 textRenderer,
                 Text.literal("AETHER VISUALS"),
-                px + 13,
-                py + 10,
-                accent()
+                px + 13, py + 10, WHITE
         );
 
         ctx.drawText(
                 textRenderer,
                 Text.literal("Visuals: Active"),
-                px + 13,
-                py + 31,
-                WHITE,
-                false
+                px + 13, py + 30, GRAY, false
         );
 
         ctx.drawText(
                 textRenderer,
                 Text.literal("FPS: --"),
-                px + 13,
-                py + 49,
-                GRAY,
-                false
+                px + 13, py + 48, GRAY, false
         );
     }
 
-    // ==========================================
-    // APPEARANCE
-    // ==========================================
+    // Appearance
+    private void renderAppearance(DrawContext ctx,
+                                  int mx, int my) {
 
-    private void renderAppearance(
-            DrawContext ctx,
-            int mouseX,
-            int mouseY
-    ) {
-
-        drawAction(
-                ctx,
-                mouseX,
-                mouseY,
-                contentX,
-                panelY + 78,
-                contentW,
-                70,
+        drawAction(ctx, mx, my,
+                contentX, panelY + 105,
+                contentW, 65,
                 "Accent Theme",
                 AetherVisualsClient.CONFIG.softTheme
-                        ? "Violet" : "Mint",
-                "Change the interface accent color."
-        );
+                        ? "Violet" : "Mint");
 
-        drawAction(
-                ctx,
-                mouseX,
-                mouseY,
-                contentX,
-                panelY + 162,
-                contentW,
-                70,
+        drawAction(ctx, mx, my,
+                contentX, panelY + 185,
+                contentW, 65,
                 "Particle Density",
-                "Level "
-                        + AetherVisualsClient.CONFIG.particleDensity
-                        + " / 4",
-                "Change visual particle intensity."
-        );
+                "Level " +
+                        AetherVisualsClient.CONFIG.particleDensity
+                        + " / 4");
     }
 
-    private void drawAction(
-            DrawContext ctx,
-            int mouseX,
-            int mouseY,
-            int x,
-            int y,
-            int w,
-            int h,
-            String title,
-            String value,
-            String description
-    ) {
+    private void drawAction(DrawContext ctx,
+                            int mx, int my,
+                            int x, int y, int w, int h,
+                            String title, String value) {
 
-        boolean hovered = inside(
-                mouseX, mouseY,
-                x, y, w, h
-        );
+        boolean hovered = inside(mx, my, x, y, w, h);
 
-        drawRounded(
-                ctx,
-                x, y, w, h,
-                9,
-                hovered ? HOVER : CARD
-        );
+        ctx.fill(x, y, x + w, y + h,
+                hovered ? HOVER : CARD);
+
+        ctx.fill(x, y + h - 1,
+                x + w, y + h, BORDER);
 
         ctx.drawTextWithShadow(
                 textRenderer,
                 Text.literal(title),
-                x + 16,
-                y + 14,
-                WHITE
+                x + 16, y + 13, WHITE
         );
 
         ctx.drawText(
                 textRenderer,
-                Text.literal(description),
-                x + 16,
-                y + 34,
-                GRAY,
+                Text.literal(value + "   ›"),
+                x + w - textRenderer.getWidth(value) - 35,
+                y + 25,
+                WHITE,
                 false
-        );
-
-        drawRounded(
-                ctx,
-                x + w - 145,
-                y + 18,
-                125,
-                34,
-                7,
-                0xFF252D3B
-        );
-
-        ctx.drawCenteredTextWithShadow(
-                textRenderer,
-                Text.literal(value + "  ›"),
-                x + w - 82,
-                y + 30,
-                accent()
         );
     }
 
-    // ==========================================
-    // CONFIG
-    // ==========================================
-
+    // Config
     private boolean getToggle(int id) {
 
         var c = AetherVisualsClient.CONFIG;
@@ -859,7 +561,6 @@ public final class VisualsConfigScreen extends Screen {
         var c = AetherVisualsClient.CONFIG;
 
         switch (id) {
-
             case 0 -> c.movementTrail = !c.movementTrail;
             case 1 -> c.targetAura = !c.targetAura;
             case 2 -> c.hitParticles = !c.hitParticles;
@@ -869,75 +570,61 @@ public final class VisualsConfigScreen extends Screen {
             case 6 -> c.orbitingStars = !c.orbitingStars;
             case 7 -> c.damageTint = !c.damageTint;
             case 8 -> c.hud = !c.hud;
-
-            default -> {
-                return;
-            }
+            default -> { return; }
         }
 
         c.save();
     }
 
-    // ==========================================
-    // MOUSE
-    // ==========================================
-
-    private static boolean inside(
-            double mx,
-            double my,
-            int x,
-            int y,
-            int w,
-            int h
-    ) {
-
+    private static boolean inside(double mx, double my,
+                                  int x, int y, int w, int h) {
         return mx >= x && mx <= x + w
                 && my >= y && my <= y + h;
     }
 
+    // Mouse
     @Override
-    public boolean mouseClicked(
-            double mouseX,
-            double mouseY,
-            int button
-    ) {
+    public boolean mouseClicked(double mx,
+                                double my, int button) {
 
         if (button != 0) {
-            return super.mouseClicked(mouseX, mouseY, button);
+            return super.mouseClicked(mx, my, button);
+        }
+
+        // Drag using the top header area
+        if (inside(mx, my, panelX + sidebarW,
+                panelY, panelW - sidebarW, 65)) {
+
+            dragging = true;
+            dragX = mx - panelX;
+            dragY = my - panelY;
+            return true;
         }
 
         int nx = panelX + 10;
         int nw = sidebarW - 20;
 
-        // Navigation
-        if (inside(mouseX, mouseY,
-                nx, panelY + 99, nw, 46)) {
-
+        if (inside(mx, my, nx, panelY + 95, nw, 36)) {
             page = 0;
             return true;
         }
 
-        if (inside(mouseX, mouseY,
-                nx, panelY + 161, nw, 46)) {
-
+        if (inside(mx, my, nx, panelY + 141, nw, 36)) {
             page = 1;
             return true;
         }
 
-        if (inside(mouseX, mouseY,
-                nx, panelY + 223, nw, 46)) {
-
+        if (inside(mx, my, nx, panelY + 187, nw, 36)) {
             page = 2;
             return true;
         }
 
-        // Modules
         if (page == 0) {
 
             int gap = 14;
             int cardW = (contentW - gap) / 2;
-            int cardH = 64;
-            int startY = panelY + 78;
+            int cardH = 70;
+            int startY = panelY + 105;
 
             for (int i = 0; i < 8; i++) {
 
@@ -947,101 +634,90 @@ public final class VisualsConfigScreen extends Screen {
                 int x = contentX + col * (cardW + gap);
                 int y = startY + row * (cardH + 12);
 
-                if (inside(mouseX, mouseY,
-                        x, y, cardW, cardH)) {
-
+                if (inside(mx, my, x, y, cardW, cardH)) {
                     toggle(i);
                     return true;
                 }
             }
         }
 
-        // HUD
         if (page == 1) {
-
-            if (inside(
-                    mouseX,
-                    mouseY,
-                    contentX,
-                    panelY + 78,
-                    contentW,
-                    64
-            )) {
-
+            if (inside(mx, my, contentX,
+                    panelY + 105, contentW, 70)) {
                 toggle(8);
                 return true;
             }
         }
 
-        // Appearance
         if (page == 2) {
 
-            if (inside(
-                    mouseX,
-                    mouseY,
-                    contentX,
-                    panelY + 78,
-                    contentW,
-                    70
-            )) {
+            if (inside(mx, my, contentX,
+                    panelY + 105, contentW, 65)) {
 
                 AetherVisualsClient.CONFIG.softTheme =
                         !AetherVisualsClient.CONFIG.softTheme;
 
                 AetherVisualsClient.CONFIG.save();
-
                 return true;
             }
 
-            if (inside(
-                    mouseX,
-                    mouseY,
-                    contentX,
-                    panelY + 162,
-                    contentW,
-                    70
-            )) {
+            if (inside(mx, my, contentX,
+                    panelY + 185, contentW, 65)) {
 
                 AetherVisualsClient.CONFIG.particleDensity =
                         AetherVisualsClient.CONFIG.particleDensity % 4 + 1;
 
                 AetherVisualsClient.CONFIG.save();
-
                 return true;
             }
         }
 
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(mx, my, button);
     }
 
-    // ==========================================
-    // KEYBOARD
-    // ==========================================
+    @Override
+    public boolean mouseDragged(double mx, double my,
+                                int button, double dx, double dy) {
+
+        if (dragging && button == 0) {
+
+            panelX = (int)(mx - dragX);
+            panelY = (int)(my - dragY);
+
+            clampPosition();
+            updateLayout();
+
+            return true;
+        }
+
+        return super.mouseDragged(mx, my, button, dx, dy);
+    }
 
     @Override
-    public boolean keyPressed(
-            int keyCode,
-            int scanCode,
-            int modifiers
-    ) {
+    public boolean mouseReleased(double mx,
+                                 double my, int button) {
 
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE
-                || keyCode == GLFW.GLFW_KEY_RIGHT_SHIFT) {
+        if (button == 0 && dragging) {
+            dragging = false;
+            return true;
+        }
+
+        return super.mouseReleased(mx, my, button);
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode,
+                              int scanCode, int modifiers) {
+
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE ||
+                keyCode == GLFW.GLFW_KEY_RIGHT_SHIFT) {
 
             close();
             return true;
         }
 
-        return super.keyPressed(
-                keyCode,
-                scanCode,
-                modifiers
-        );
+        return super.keyPressed(keyCode, scanCode, modifiers);
     }
-
-    // ==========================================
-    // GAME
-    // ==========================================
 
     @Override
     public boolean shouldPause() {
