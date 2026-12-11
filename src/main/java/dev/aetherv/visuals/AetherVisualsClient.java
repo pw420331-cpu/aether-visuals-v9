@@ -921,5 +921,3 @@ public final class AetherVisualsClient implements ClientModInitializer {
         );
     }
 }
-message.txt
-29 KB
