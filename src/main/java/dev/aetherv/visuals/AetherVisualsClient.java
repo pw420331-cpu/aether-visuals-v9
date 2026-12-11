@@ -21,17 +21,19 @@ import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 
 public final class AetherVisualsClient implements ClientModInitializer {
+
     public static final String MOD_ID = "aetherv";
     public static final VisualsConfig CONFIG = new VisualsConfig();
 
     private static KeyBinding openMenu;
     private static boolean wasOnGround = true;
 
-    private static float hudAlpha = 0.0f;
-    private static float hudScale = 0.96f;
-    private static float hudSlide = -8.0f;
-
     private static final Map<Integer, Integer> lastHurtAge = new HashMap<>();
+
+    // HUD animation
+    private static float hudAlpha = 0.0f;
+    private static float hudOffset = -14.0f;
+    private static float hudScale = 0.96f;
 
     @Override
     public void onInitializeClient() {
@@ -321,132 +323,47 @@ public final class AetherVisualsClient implements ClientModInitializer {
         }
     }
 
-    private static int withAlpha(int color, float opacity) {
-        int originalAlpha = (color >>> 24) & 0xFF;
-
-        int alpha = Math.max(
-                0,
-                Math.min(255, Math.round(originalAlpha * opacity))
-        );
-
-        return (color & 0x00FFFFFF) | (alpha << 24);
-    }
+    // =========================
+    // NEW AETHER HUD
+    // =========================
 
     private static void renderHud(
             MinecraftClient client,
             net.minecraft.client.gui.DrawContext context
     ) {
-        boolean shouldShow = CONFIG.hud
+        boolean visible = CONFIG.hud
                 && client.player != null
                 && !client.options.hudHidden;
 
-        float targetAlpha = shouldShow ? 1.0f : 0.0f;
+        float targetAlpha = visible ? 1.0f : 0.0f;
 
         hudAlpha += (targetAlpha - hudAlpha) * 0.22f;
-        hudScale += ((shouldShow ? 1.0f : 0.96f) - hudScale) * 0.22f;
-        hudSlide += ((shouldShow ? 0.0f : -8.0f) - hudSlide) * 0.22f;
+        hudOffset += ((visible ? 0.0f : -14.0f) - hudOffset) * 0.22f;
+        hudScale += ((visible ? 1.0f : 0.96f) - hudScale) * 0.22f;
 
-        if (hudAlpha < 0.008f) return;
+        if (hudAlpha < 0.008f || client.player == null) return;
 
-        int x = 12;
-        int y = 12 + Math.round(hudSlide);
-        int width = 218;
-        int height = 68;
-        int muted = 0xFF9BA2B5;
+        final int x = 14;
+        final int y = 14 + Math.round(hudOffset);
+        final int width = 232;
+        final int height = 82;
 
-        double pulse = (Math.sin(System.currentTimeMillis() / 850.0) + 1.0) * 0.5;
+        final int muted = 0xFF9299AD;
 
-        int accent = CONFIG.softTheme
-                ? blendColor(0xFF9B83FF, 0xFFC5A8FF, (float) pulse)
-                : blendColor(0xFF55CDBD, 0xFF8AF0D8, (float) pulse);
-
-        if (CONFIG.damageTint && client.player != null
-                && client.player.hurtTime > 0) {
-
-            int alpha = Math.min(38, client.player.hurtTime * 4);
-
-            context.fill(
-                    0, 0,
-                    context.getScaledWindowWidth(),
-                    context.getScaledWindowHeight(),
-                    withAlpha((alpha << 24) | 0x00A34F76, hudAlpha)
-            );
-        }
-
-        context.getMatrices().push();
-
-        context.getMatrices().translate(
-                x + width / 2.0f,
-                y + height / 2.0f,
-                0.0f
+        float pulse = (float) (
+                (Math.sin(System.nanoTime() / 700_000_000.0) + 1.0) * 0.5
         );
 
-        context.getMatrices().scale(hudScale, hudScale, 1.0f);
+        int baseAccent = CONFIG.softTheme
+                ? 0xFFAA91FF
+                : 0xFF55D8C5;
 
-        context.getMatrices().translate(
-                -(x + width / 2.0f),
-                -(y + height / 2.0f),
-                0.0f
-        );
+        int brightAccent = CONFIG.softTheme
+                ? 0xFFD0BDFF
+                : 0xFF9AF3E2;
 
-        // Shadow
-        context.fill(
-                x - 2, y - 2,
-                x + width + 2, y + height + 2,
-                withAlpha(0x55000000, hudAlpha)
-        );
+        int accent = blendHudColor(baseAccent, brightAccent, pulse);
 
-        // Border
-        context.fill(
-                x - 1, y - 1,
-                x + width + 1, y + height + 1,
-                withAlpha(0xFF34394B, hudAlpha)
-        );
-
-        // Main glass panel
-        context.fill(
-                x, y,
-                x + width, y + height,
-                withAlpha(0xEF111522, hudAlpha)
-        );
-
-        // Accent line
-        context.fill(
-                x, y,
-                x + width, y + 2,
-                withAlpha(accent, hudAlpha)
-        );
-
-        context.fill(
-                x, y + 2,
-                x + 3, y + height,
-                withAlpha(accent, hudAlpha)
-        );
-
-        // Separator
-        context.fill(
-                x + 11, y + 32,
-                x + width - 11, y + 33,
-                withAlpha(0x553D4355, hudAlpha)
-        );
-
-        // Title
-        context.drawTextWithShadow(
-                client.textRenderer,
-                Text.literal("AETHER"),
-                x + 12, y + 10,
-                withAlpha(0xFFF4F2FF, hudAlpha)
-        );
-
-        context.drawText(
-                client.textRenderer,
-                Text.literal("VISUALS"),
-                x + 58, y + 10,
-                withAlpha(accent, hudAlpha),
-                false
-        );
-
-        // Active modules counter
         int activeCount = 0;
 
         if (CONFIG.movementTrail) activeCount++;
@@ -458,50 +375,141 @@ public final class AetherVisualsClient implements ClientModInitializer {
         if (CONFIG.orbitingStars) activeCount++;
         if (CONFIG.damageTint) activeCount++;
 
-        // FPS
-        int fps = client.getCurrentFps();
+        if (CONFIG.damageTint && client.player.hurtTime > 0) {
+            int alpha = Math.min(38, client.player.hurtTime * 4);
+
+            context.fill(
+                    0, 0,
+                    context.getScaledWindowWidth(),
+                    context.getScaledWindowHeight(),
+                    withHudAlpha((alpha << 24) | 0x00A34F76, hudAlpha)
+            );
+        }
+
+        context.getMatrices().push();
+
+        context.getMatrices().translate(
+                x + width / 2.0,
+                y + height / 2.0,
+                0.0
+        );
+
+        context.getMatrices().scale(hudScale, hudScale, 1.0f);
+
+        context.getMatrices().translate(
+                -(x + width / 2.0),
+                -(y + height / 2.0),
+                0.0
+        );
+
+        // Shadow
+        context.fill(
+                x - 3, y - 3,
+                x + width + 3, y + height + 3,
+                withHudAlpha(0x70000000, hudAlpha)
+        );
+
+        // Main glass panel
+        context.fill(
+                x, y,
+                x + width, y + height,
+                withHudAlpha(0xF5101320, hudAlpha)
+        );
+
+        // Border
+        int border = withHudAlpha(0xFF353B50, hudAlpha);
+
+        context.fill(x, y, x + width, y + 1, border);
+        context.fill(x, y + height - 1, x + width, y + height, border);
+        context.fill(x, y, x + 1, y + height, border);
+        context.fill(x + width - 1, y, x + width, y + height, border);
+
+        // Animated accent
+        context.fill(
+                x + 1, y + 1,
+                x + width - 1, y + 3,
+                withHudAlpha(accent, hudAlpha)
+        );
 
         context.fill(
-                x + width - 57, y + 8,
-                x + width - 10, y + 25,
-                withAlpha(0xFF292D40, hudAlpha)
+                x + 1, y + 3,
+                x + 4, y + height - 1,
+                withHudAlpha(accent, hudAlpha)
+        );
+
+        // Brand
+        context.drawTextWithShadow(
+                client.textRenderer,
+                Text.literal("AETHER"),
+                x + 13, y + 11,
+                withHudAlpha(0xFFF4F2FF, hudAlpha)
+        );
+
+        context.drawText(
+                client.textRenderer,
+                Text.literal("VISUALS"),
+                x + 59, y + 11,
+                withHudAlpha(accent, hudAlpha),
+                false
+        );
+
+        context.drawText(
+                client.textRenderer,
+                Text.literal("CLIENT  /  1.2"),
+                x + 13, y + 24,
+                withHudAlpha(muted, hudAlpha),
+                false
+        );
+
+        // FPS panel
+        context.fill(
+                x + width - 65, y + 10,
+                x + width - 11, y + 34,
+                withHudAlpha(0xFF252A3A, hudAlpha)
         );
 
         context.drawCenteredTextWithShadow(
                 client.textRenderer,
-                Text.literal(fps + " FPS"),
-                x + width - 33, y + 12,
-                withAlpha(0xFFE2E5F0, hudAlpha)
+                Text.literal(client.getCurrentFps() + " FPS"),
+                x + width - 38, y + 18,
+                withHudAlpha(0xFFF1F2FA, hudAlpha)
         );
 
-        // Module status
+        // Separator
+        context.fill(
+                x + 12, y + 40,
+                x + width - 12, y + 41,
+                withHudAlpha(0x553F465A, hudAlpha)
+        );
+
+        // Active modules
         context.drawText(
                 client.textRenderer,
-                Text.literal(activeCount +
-                        (activeCount == 1
-                                ? " MODULE ACTIVE"
-                                : " MODULES ACTIVE")),
-                x + 12, y + 41,
-                withAlpha(muted, hudAlpha),
+                Text.literal("ACTIVE MODULES"),
+                x + 13, y + 49,
+                withHudAlpha(muted, hudAlpha),
                 false
         );
 
+        context.drawTextWithShadow(
+                client.textRenderer,
+                Text.literal(Integer.toString(activeCount)),
+                x + 13, y + 62,
+                withHudAlpha(accent, hudAlpha)
+        );
+
+        // LIVE indicator
         context.fill(
-                x + width - 19, y + 42,
-                x + width - 13, y + 48,
-                withAlpha(
-                        activeCount > 0
-                                ? 0xFF75E0C1
-                                : 0xFF73798A,
-                        hudAlpha
-                )
+                x + width - 58, y + 52,
+                x + width - 51, y + 59,
+                withHudAlpha(0xFF75E0C1, hudAlpha)
         );
 
         context.drawText(
                 client.textRenderer,
                 Text.literal("LIVE"),
-                x + width - 49, y + 41,
-                withAlpha(accent, hudAlpha),
+                x + width - 46, y + 50,
+                withHudAlpha(0xFFE5E8F2, hudAlpha),
                 false
         );
 
@@ -509,40 +517,69 @@ public final class AetherVisualsClient implements ClientModInitializer {
         var pos = client.player.getBlockPos();
 
         String coordinates = "XYZ  "
-                + pos.getX() + "  "
-                + pos.getY() + "  "
+                + pos.getX() + " / "
+                + pos.getY() + " / "
                 + pos.getZ();
 
         context.drawText(
                 client.textRenderer,
                 Text.literal(coordinates),
-                x + 12, y + 54,
-                withAlpha(0xFF777F94, hudAlpha),
+                x + 91, y + 64,
+                withHudAlpha(muted, hudAlpha),
                 false
+        );
+
+        // Bottom animation bar
+        context.fill(
+                x + 13, y + height - 7,
+                x + width - 13, y + height - 5,
+                withHudAlpha(0xFF292E40, hudAlpha)
+        );
+
+        context.fill(
+                x + 13, y + height - 7,
+                x + 13 + Math.round((width - 26) * hudAlpha),
+                y + height - 5,
+                withHudAlpha(accent, hudAlpha)
         );
 
         context.getMatrices().pop();
     }
 
-    private static int blendColor(int from, int to, float amount) {
+    private static int withHudAlpha(int color, float opacity) {
+        int originalAlpha = (color >>> 24) & 0xFF;
+
+        int alpha = Math.max(
+                0,
+                Math.min(255, Math.round(originalAlpha * opacity))
+        );
+
+        return (color & 0x00FFFFFF) | (alpha << 24);
+    }
+
+    private static int blendHudColor(
+            int from,
+            int to,
+            float amount
+    ) {
         float t = Math.max(0.0f, Math.min(1.0f, amount));
 
-        int a = (int) (
+        int a = Math.round(
                 ((from >>> 24) & 0xFF) * (1.0f - t)
                         + ((to >>> 24) & 0xFF) * t
         );
 
-        int r = (int) (
+        int r = Math.round(
                 ((from >>> 16) & 0xFF) * (1.0f - t)
                         + ((to >>> 16) & 0xFF) * t
         );
 
-        int g = (int) (
+        int g = Math.round(
                 ((from >>> 8) & 0xFF) * (1.0f - t)
                         + ((to >>> 8) & 0xFF) * t
         );
 
-        int b = (int) (
+        int b = Math.round(
                 (from & 0xFF) * (1.0f - t)
                         + (to & 0xFF) * t
         );
