@@ -168,22 +168,51 @@ public final class AetherVisualsClient implements ClientModInitializer {
 
     private static void renderHud(MinecraftClient client, net.minecraft.client.gui.DrawContext context) {
         if (!CONFIG.hud || client.player == null || client.options.hudHidden) return;
-        int x = 10, y = 10;
+
+        int x = 12;
+        int y = 12;
+        int width = 190;
+        int height = 58;
+        int accent = CONFIG.softTheme ? 0xFFB49AFF : 0xFF62DCCF;
+        int muted = 0xFF9BA2B5;
+
         if (CONFIG.damageTint && client.player.hurtTime > 0) {
-            int alpha = Math.min(42, client.player.hurtTime * 5);
-            context.fill(0, 0, context.getScaledWindowWidth(), context.getScaledWindowHeight(), (alpha << 24) | 0x00A34F76);
+            int alpha = Math.min(38, client.player.hurtTime * 4);
+            context.fill(0, 0, context.getScaledWindowWidth(), context.getScaledWindowHeight(),
+                    (alpha << 24) | 0x00A34F76);
         }
-        int panel = 0xD9141724;
-        int accent = CONFIG.softTheme ? 0xFF9B83FF : 0xFF57D9D0;
-        context.fill(x, y, x + 154, y + 46, panel);
-        context.fill(x, y, x + 2, y + 46, accent);
-        context.fill(x + 10, y + 34, x + 144, y + 35, 0x553F4055);
-        context.drawTextWithShadow(client.textRenderer, Text.literal("AETHER  /  VISUALS"), x + 10, y + 7, 0xFFF2F0FF);
-        String active = (CONFIG.targetAura ? "AURA " : "") + (CONFIG.targetRing3d ? "TARGET " : "")
-                + (CONFIG.hitParticles ? "HIT " : "") + (CONFIG.jumpCircle ? "JUMP " : "")
-                + (CONFIG.chinaHat ? "HAT" : "");
-        if (active.isBlank()) active = "NO EFFECTS";
-        context.drawText(client.textRenderer, Text.literal(active), x + 10, y + 21, accent, false);
-        context.drawText(client.textRenderer, Text.literal(client.getCurrentFps() + " FPS"), x + 104, y + 21, 0xFFB8B8C9, false);
+
+        // Solid panel for stronger contrast; no translucent glass/shadow.
+        context.fill(x, y, x + width, y + height, 0xFF111420);
+        context.fill(x, y, x + width, y + 2, accent);
+        context.fill(x, y + 2, x + 3, y + height, accent);
+        context.fill(x + 10, y + 31, x + width - 10, y + 32, 0xFF3D4355);
+
+        // Draw text without shadows to keep glyph edges clean.
+        context.drawText(client.textRenderer, Text.literal("AETHER"), x + 11, y + 9, 0xFFF4F2FF, false);
+        context.drawText(client.textRenderer, Text.literal("VISUALS"), x + 57, y + 9, accent, false);
+
+        int activeCount = 0;
+        if (CONFIG.movementTrail) activeCount++;
+        if (CONFIG.targetAura) activeCount++;
+        if (CONFIG.hitParticles) activeCount++;
+        if (CONFIG.jumpCircle) activeCount++;
+        if (CONFIG.targetRing3d) activeCount++;
+        if (CONFIG.chinaHat) activeCount++;
+        if (CONFIG.orbitingStars) activeCount++;
+        if (CONFIG.damageTint) activeCount++;
+
+        int fps = client.getCurrentFps();
+        context.fill(x + width - 52, y + 7, x + width - 10, y + 24, 0xFF292D40);
+        Text fpsText = Text.literal(fps + " FPS");
+        context.drawText(client.textRenderer, fpsText,
+                x + width - 31 - client.textRenderer.getWidth(fpsText) / 2,
+                y + 12, 0xFFE2E5F0, false);
+
+        context.drawText(client.textRenderer,
+                Text.literal(activeCount + (activeCount == 1 ? " MODULE ACTIVE" : " MODULES ACTIVE")),
+                x + 11, y + 39, muted, false);
+        context.fill(x + width - 18, y + 40, x + width - 12, y + 46, activeCount > 0 ? 0xFF75E0C1 : 0xFF73798A);
+        context.drawText(client.textRenderer, Text.literal("LIVE"), x + width - 49, y + 39, accent, false);
     }
 }
