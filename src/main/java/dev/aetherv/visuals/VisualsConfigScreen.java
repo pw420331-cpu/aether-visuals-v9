@@ -2,77 +2,245 @@ package dev.aetherv.visuals;
 
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
 
 public final class VisualsConfigScreen extends Screen {
-    private static final int PANEL = 0xF0141724;
-    private static final int MUTED = 0xFFAAA9BD;
+    private static final int BACKGROUND = 0xF00B0D14;
+    private static final int PANEL = 0xF0141722;
+    private static final int PANEL_LIGHT = 0xFF1B1F2D;
+    private static final int PANEL_HOVER = 0xFF242A3B;
+    private static final int BORDER = 0xFF30364A;
+    private static final int TEXT = 0xFFF2F3FA;
+    private static final int MUTED = 0xFF9299AD;
+    private static final int GREEN = 0xFF75E0C1;
+    private static final int RED = 0xFFEF8194;
 
-    public VisualsConfigScreen() { super(Text.literal("Aether Visuals")); }
+    private int page = 0;
+    private int panelX, panelY, panelW, panelH;
+    private int accent() {
+        return AetherVisualsClient.CONFIG.softTheme ? 0xFFB49AFF : 0xFF62DCCF;
+    }
+
+    public VisualsConfigScreen() {
+        super(Text.literal("Aether Visuals"));
+    }
 
     @Override
     protected void init() {
-        int buttonWidth = 224;
-        int left = width / 2 - buttonWidth / 2;
-        int top = Math.max(36, height / 2 - 155);
-        int gap = 23;
-        addToggle(left, top, buttonWidth, "Movement trail", () -> AetherVisualsClient.CONFIG.movementTrail,
-                v -> AetherVisualsClient.CONFIG.movementTrail = v);
-        addToggle(left, top + gap, buttonWidth, "Target aura", () -> AetherVisualsClient.CONFIG.targetAura,
-                v -> AetherVisualsClient.CONFIG.targetAura = v);
-        addToggle(left, top + gap * 2, buttonWidth, "Hit particles", () -> AetherVisualsClient.CONFIG.hitParticles,
-                v -> AetherVisualsClient.CONFIG.hitParticles = v);
-        addToggle(left, top + gap * 3, buttonWidth, "Jump circle", () -> AetherVisualsClient.CONFIG.jumpCircle,
-                v -> AetherVisualsClient.CONFIG.jumpCircle = v);
-        addToggle(left, top + gap * 4, buttonWidth, "Minimal HUD", () -> AetherVisualsClient.CONFIG.hud,
-                v -> AetherVisualsClient.CONFIG.hud = v);
-        addToggle(left, top + gap * 5, buttonWidth, "3D target render", () -> AetherVisualsClient.CONFIG.targetRing3d,
-                v -> AetherVisualsClient.CONFIG.targetRing3d = v);
-        addToggle(left, top + gap * 6, buttonWidth, "China hat", () -> AetherVisualsClient.CONFIG.chinaHat,
-                v -> AetherVisualsClient.CONFIG.chinaHat = v);
-        addToggle(left, top + gap * 7, buttonWidth, "Orbiting stars", () -> AetherVisualsClient.CONFIG.orbitingStars,
-                v -> AetherVisualsClient.CONFIG.orbitingStars = v);
-        addToggle(left, top + gap * 8, buttonWidth, "Damage tint", () -> AetherVisualsClient.CONFIG.damageTint,
-                v -> AetherVisualsClient.CONFIG.damageTint = v);
-        addDrawableChild(ButtonWidget.builder(Text.literal("Particle density  ·  " + AetherVisualsClient.CONFIG.particleDensity), button -> {
-            var config = AetherVisualsClient.CONFIG;
-            config.particleDensity = config.particleDensity % 4 + 1;
-            button.setMessage(Text.literal("Particle density  ·  " + config.particleDensity)); config.save();
-        }).dimensions(left, top + gap * 9, buttonWidth, 20).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal("Accent theme  ·  " + (AetherVisualsClient.CONFIG.softTheme ? "Violet" : "Mint")), button -> {
-            var config = AetherVisualsClient.CONFIG;
-            config.softTheme = !config.softTheme;
-            button.setMessage(Text.literal("Accent theme  ·  " + (config.softTheme ? "Violet" : "Mint"))); config.save();
-        }).dimensions(left, top + gap * 10, buttonWidth, 20).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal("Done"), button -> close())
-                .dimensions(left, top + gap * 11 + 3, buttonWidth, 20).build());
-    }
-
-    private void addToggle(int x, int y, int w, String label, java.util.function.BooleanSupplier getter,
-                           java.util.function.Consumer<Boolean> setter) {
-        addDrawableChild(ButtonWidget.builder(toggleText(label, getter.getAsBoolean()), button -> {
-            boolean next = !getter.getAsBoolean(); setter.accept(next);
-            button.setMessage(toggleText(label, next)); AetherVisualsClient.CONFIG.save();
-        }).dimensions(x, y, w, 20).build());
-    }
-
-    private static Text toggleText(String label, boolean enabled) {
-        return Text.literal(label + "  ·  " + (enabled ? "ON" : "OFF"));
+        panelW = Math.min(650, width - 28);
+        panelH = Math.min(410, height - 24);
+        panelX = (width - panelW) / 2;
+        panelY = (height - panelH) / 2;
     }
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         renderBackground(context, mouseX, mouseY, delta);
-        int panelWidth = 282, panelHeight = 340;
-        int left = width / 2 - panelWidth / 2, top = height / 2 - panelHeight / 2;
-        context.fill(left, top, left + panelWidth, top + panelHeight, PANEL);
-        context.fill(left, top, left + panelWidth, top + 2, AetherVisualsClient.CONFIG.softTheme ? 0xFF9B83FF : 0xFF57D9D0);
-        context.drawCenteredTextWithShadow(textRenderer, Text.literal("A E T H E R   V I S U A L S"), width / 2, top + 11, 0xFFF4F0FF);
-        context.drawCenteredTextWithShadow(textRenderer, Text.literal("PREMIUM CLIENT VISUALS  /  1.21.1"), width / 2, top + 25, MUTED);
+
+        int accent = accent();
+        // Main window and subtle layered border.
+        context.fill(panelX - 1, panelY - 1, panelX + panelW + 1, panelY + panelH + 1, 0xFF080A10);
+        context.fill(panelX, panelY, panelX + panelW, panelY + panelH, PANEL);
+        context.fill(panelX, panelY, panelX + panelW, panelY + 3, accent);
+
+        // Sidebar.
+        int sidebarW = 126;
+        context.fill(panelX, panelY + 3, panelX + sidebarW, panelY + panelH, 0xFF10131D);
+        context.fill(panelX + sidebarW, panelY + 18, panelX + sidebarW + 1, panelY + panelH - 18, BORDER);
+
+        context.drawTextWithShadow(textRenderer, Text.literal("AETHER"), panelX + 17, panelY + 19, TEXT);
+        context.drawText(textRenderer, Text.literal("VISUALS"), panelX + 17, panelY + 32, accent, false);
+        context.fill(panelX + 16, panelY + 52, panelX + 108, panelY + 53, BORDER);
+
+        drawNav(context, mouseX, mouseY, 0, "Effects", panelY + 70, accent);
+        drawNav(context, mouseX, mouseY, 1, "HUD", panelY + 105, accent);
+        drawNav(context, mouseX, mouseY, 2, "Style", panelY + 140, accent);
+
+        context.drawText(textRenderer, Text.literal("FABRIC  /  1.21.1"), panelX + 16,
+                panelY + panelH - 25, MUTED, false);
+
+        int contentX = panelX + sidebarW + 20;
+        int contentW = panelW - sidebarW - 38;
+        context.drawTextWithShadow(textRenderer,
+                Text.literal(page == 0 ? "Visual modules" : page == 1 ? "HUD settings" : "Appearance"),
+                contentX, panelY + 20, TEXT);
+        context.drawText(textRenderer,
+                Text.literal(page == 0 ? "Enable the effects you want to see in-game."
+                        : page == 1 ? "Keep your on-screen information clean and readable."
+                        : "Choose the accent color and particle intensity."),
+                contentX, panelY + 37, MUTED, false);
+        context.fill(contentX, panelY + 57, panelX + panelW - 18, panelY + 58, BORDER);
+
+        if (page == 0) {
+            int cardW = (contentW - 10) / 2;
+            int startY = panelY + 72;
+            int gapY = 9;
+            drawToggleCard(context, mouseX, mouseY, contentX, startY, cardW, 62, 0,
+                    "Movement trail", "Particles follow your movement.", AetherVisualsClient.CONFIG.movementTrail);
+            drawToggleCard(context, mouseX, mouseY, contentX + cardW + 10, startY, cardW, 62, 1,
+                    "Target aura", "A subtle orbit around nearby entities.", AetherVisualsClient.CONFIG.targetAura);
+            drawToggleCard(context, mouseX, mouseY, contentX, startY + 71, cardW, 62, 2,
+                    "Hit particles", "A burst of particles on hit.", AetherVisualsClient.CONFIG.hitParticles);
+            drawToggleCard(context, mouseX, mouseY, contentX + cardW + 10, startY + 71, cardW, 62, 3,
+                    "Jump circle", "A ring appears when you land.", AetherVisualsClient.CONFIG.jumpCircle);
+            drawToggleCard(context, mouseX, mouseY, contentX, startY + 142, cardW, 62, 4,
+                    "3D target ring", "A decorative marker around targets.", AetherVisualsClient.CONFIG.targetRing3d);
+            drawToggleCard(context, mouseX, mouseY, contentX + cardW + 10, startY + 142, cardW, 62, 5,
+                    "China hat", "A floating particle ring above you.", AetherVisualsClient.CONFIG.chinaHat);
+            drawToggleCard(context, mouseX, mouseY, contentX, startY + 213, cardW, 62, 6,
+                    "Orbiting stars", "Small stars circle around your player.", AetherVisualsClient.CONFIG.orbitingStars);
+            drawToggleCard(context, mouseX, mouseY, contentX + cardW + 10, startY + 213, cardW, 62, 7,
+                    "Damage tint", "A soft screen tint when taking damage.", AetherVisualsClient.CONFIG.damageTint);
+        } else if (page == 1) {
+            int cardW = contentW;
+            drawToggleCard(context, mouseX, mouseY, contentX, panelY + 78, cardW, 66, 8,
+                    "Minimal HUD", "Show the Aether status panel in-game.", AetherVisualsClient.CONFIG.hud);
+            drawInfoCard(context, contentX, panelY + 157, cardW, 92,
+                    "HUD preview", "A compact dark panel with your active visual modules and FPS.",
+                    "POSITION  ·  TOP LEFT");
+        } else {
+            int cardW = contentW;
+            drawActionCard(context, mouseX, mouseY, contentX, panelY + 78, cardW, 70,
+                    "Accent theme", AetherVisualsClient.CONFIG.softTheme ? "Violet / Lavender" : "Mint / Aqua",
+                    "Click to switch the interface accent.", "CHANGE", 0);
+            drawActionCard(context, mouseX, mouseY, contentX, panelY + 160, cardW, 70,
+                    "Particle density", "Level " + AetherVisualsClient.CONFIG.particleDensity + "  /  4",
+                    "Click to cycle through particle intensity.", "CYCLE", 1);
+        }
+
+        // Footer.
+        int footerY = panelY + panelH - 31;
+        context.fill(contentX, footerY - 8, panelX + panelW - 18, footerY - 7, BORDER);
+        context.drawText(textRenderer, Text.literal("SETTINGS SAVE AUTOMATICALLY"), contentX, footerY, MUTED, false);
+        context.drawText(textRenderer, Text.literal("RIGHT SHIFT  ·  ESC TO CLOSE"),
+                panelX + panelW - 174, footerY, MUTED, false);
         super.render(context, mouseX, mouseY, delta);
-        context.drawCenteredTextWithShadow(textRenderer, Text.literal("RIGHT SHIFT  ·  CONFIGURATION SAVED AUTOMATICALLY"), width / 2, top + panelHeight - 13, 0xFF85869A);
     }
 
-    @Override public boolean shouldPause() { return false; }
+    private void drawNav(DrawContext context, int mouseX, int mouseY, int id, String label, int y, int accent) {
+        int x = panelX + 10;
+        int w = 106;
+        boolean selected = page == id;
+        boolean hovered = inside(mouseX, mouseY, x, y - 5, w, 27);
+        if (selected) {
+            context.fill(x, y - 5, x + w, y + 22, 0xFF252238);
+            context.fill(x, y - 5, x + 3, y + 22, accent);
+        } else if (hovered) {
+            context.fill(x, y - 5, x + w, y + 22, PANEL_HOVER);
+        }
+        context.drawText(textRenderer, Text.literal(label), x + 13, y + 4,
+                selected ? TEXT : MUTED, false);
+        if (selected) context.fill(x + 88, y + 5, x + 94, y + 11, accent);
+    }
+
+    private void drawToggleCard(DrawContext context, int mouseX, int mouseY, int x, int y,
+                                int w, int h, int id, String title, String description, boolean enabled) {
+        boolean hovered = inside(mouseX, mouseY, x, y, w, h);
+        context.fill(x, y, x + w, y + h, hovered ? PANEL_HOVER : PANEL_LIGHT);
+        context.fill(x, y, x + w, y + 1, enabled ? accent() : BORDER);
+        context.drawTextWithShadow(textRenderer, Text.literal(title), x + 11, y + 10, TEXT);
+        context.drawText(textRenderer, Text.literal(description), x + 11, y + 27, MUTED, false);
+
+        int pillW = 43;
+        int pillX = x + w - pillW - 10;
+        int pillY = y + h - 20;
+        context.fill(pillX, pillY, pillX + pillW, pillY + 14, enabled ? 0xFF24483F : 0xFF343744);
+        context.drawCenteredTextWithShadow(textRenderer, Text.literal(enabled ? "ON" : "OFF"),
+                pillX + pillW / 2, pillY + 3, enabled ? GREEN : 0xFFB0B4C1);
+        context.fill(x + w - 10, y + 10, x + w - 7, y + 13, enabled ? accent() : MUTED);
+    }
+
+    private void drawInfoCard(DrawContext context, int x, int y, int w, int h,
+                              String title, String description, String footer) {
+        context.fill(x, y, x + w, y + h, PANEL_LIGHT);
+        context.fill(x, y, x + w, y + 1, accent());
+        context.drawTextWithShadow(textRenderer, Text.literal(title), x + 12, y + 12, TEXT);
+        context.drawText(textRenderer, Text.literal(description), x + 12, y + 32, MUTED, false);
+        context.drawText(textRenderer, Text.literal(footer), x + 12, y + h - 18, accent(), false);
+    }
+
+    private void drawActionCard(DrawContext context, int mouseX, int mouseY, int x, int y,
+                                int w, int h, String title, String value, String description,
+                                String action, int id) {
+        boolean hovered = inside(mouseX, mouseY, x, y, w, h);
+        context.fill(x, y, x + w, y + h, hovered ? PANEL_HOVER : PANEL_LIGHT);
+        context.fill(x, y, x + w, y + 1, accent());
+        context.drawTextWithShadow(textRenderer, Text.literal(title), x + 12, y + 10, TEXT);
+        context.drawText(textRenderer, Text.literal(description), x + 12, y + 29, MUTED, false);
+        int bx = x + w - 105;
+        context.fill(bx, y + 12, bx + 92, y + 42, 0xFF303047);
+        context.drawCenteredTextWithShadow(textRenderer, Text.literal(value), bx + 46, y + 17, accent());
+        context.drawText(textRenderer, Text.literal(action), x + 12, y + h - 15, accent(), false);
+    }
+
+    private static boolean inside(double mouseX, double mouseY, int x, int y, int w, int h) {
+        return mouseX >= x && mouseX <= x + w && mouseY >= y && mouseY <= y + h;
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
+
+        int sidebarX = panelX + 10;
+        if (inside(mouseX, mouseY, sidebarX, panelY + 65, 106, 30)) { page = 0; return true; }
+        if (inside(mouseX, mouseY, sidebarX, panelY + 100, 106, 30)) { page = 1; return true; }
+        if (inside(mouseX, mouseY, sidebarX, panelY + 135, 106, 30)) { page = 2; return true; }
+
+        int contentX = panelX + 146;
+        int contentW = panelW - 164;
+        if (page == 0) {
+            int cardW = (contentW - 10) / 2;
+            int startY = panelY + 72;
+            int[] ys = {startY, startY, startY + 71, startY + 71,
+                    startY + 142, startY + 142, startY + 213, startY + 213};
+            int[] xs = {contentX, contentX + cardW + 10, contentX, contentX + cardW + 10,
+                    contentX, contentX + cardW + 10, contentX, contentX + cardW + 10};
+            for (int i = 0; i < 8; i++) {
+                if (inside(mouseX, mouseY, xs[i], ys[i], cardW, 62)) {
+                    toggle(i);
+                    return true;
+                }
+            }
+        } else if (page == 1) {
+            if (inside(mouseX, mouseY, contentX, panelY + 78, contentW, 66)) {
+                AetherVisualsClient.CONFIG.hud = !AetherVisualsClient.CONFIG.hud;
+                AetherVisualsClient.CONFIG.save();
+                return true;
+            }
+        } else {
+            if (inside(mouseX, mouseY, contentX, panelY + 78, contentW, 70)) {
+                AetherVisualsClient.CONFIG.softTheme = !AetherVisualsClient.CONFIG.softTheme;
+                AetherVisualsClient.CONFIG.save();
+                return true;
+            }
+            if (inside(mouseX, mouseY, contentX, panelY + 160, contentW, 70)) {
+                AetherVisualsClient.CONFIG.particleDensity = AetherVisualsClient.CONFIG.particleDensity % 4 + 1;
+                AetherVisualsClient.CONFIG.save();
+                return true;
+            }
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    private void toggle(int id) {
+        var config = AetherVisualsClient.CONFIG;
+        switch (id) {
+            case 0 -> config.movementTrail = !config.movementTrail;
+            case 1 -> config.targetAura = !config.targetAura;
+            case 2 -> config.hitParticles = !config.hitParticles;
+            case 3 -> config.jumpCircle = !config.jumpCircle;
+            case 4 -> config.targetRing3d = !config.targetRing3d;
+            case 5 -> config.chinaHat = !config.chinaHat;
+            case 6 -> config.orbitingStars = !config.orbitingStars;
+            case 7 -> config.damageTint = !config.damageTint;
+            case 8 -> config.hud = !config.hud;
+            default -> { return; }
+        }
+        config.save();
+    }
+
+    @Override
+    public boolean shouldPause() {
+        return false;
+    }
 }
