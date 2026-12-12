@@ -1,1007 +1,1137 @@
+package fun.enoughvisuals.ui.clickgui;
 
-package dev.aetherv.visuals;
-
+import com.mojang.blaze3d.systems.RenderSystem;
+import fun.enoughvisuals.Info;
+import fun.enoughvisuals.systems.hud.HudElement;
+import fun.enoughvisuals.systems.modules.Module;
+import fun.enoughvisuals.systems.modules.api.Category;
+import fun.enoughvisuals.systems.modules.api.ModuleManager;
+import fun.enoughvisuals.systems.modules.modules.client.CustomTheme;
+import fun.enoughvisuals.systems.modules.modules.client.GuiSize;
+import fun.enoughvisuals.systems.modules.modules.visual.MouseParticles;
+import fun.enoughvisuals.systems.modules.settings.BindSetting;
+import fun.enoughvisuals.systems.modules.settings.ColorSetting;
+import fun.enoughvisuals.ui.clickgui.components.ColorPickerPopup;
+import fun.enoughvisuals.ui.clickgui.components.IntegratedToolPage;
+import fun.enoughvisuals.utils.player.ServerRestrictions;
+import fun.enoughvisuals.ui.clickgui.components.ModuleCard;
+import fun.enoughvisuals.utils.font.CustomFontRenderer;
+import fun.enoughvisuals.utils.font.CustomFontRenderer.FontWeight;
+import fun.enoughvisuals.utils.font.SolarIcons;
+import fun.enoughvisuals.utils.render.RenderUtil;
+import fun.enoughvisuals.utils.render.ScreenScaleUtil;
+import fun.enoughvisuals.utils.render.StencilUtil;
+import fun.enoughvisuals.utils.render.blur.GlassUtil;
+import fun.enoughvisuals.utils.render.images.Draw;
+import fun.enoughvisuals.utils.sound.EnoughSoundPlayer;
+import fun.enoughvisuals.utils.system.BindKeyUtil;
+import fun.enoughvisuals.utils.system.ClientLanguage;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 
-public final class VisualsConfigScreen extends Screen {
-    private static final int TEXT = 0xFFF3F5FA;
-    private static final int MUTED = 0xFF9AA4B5;
-    private static final int FAINT = 0xFF687487;
-    private static final int PANEL = 0xE90B1019;
-    private static final int SIDEBAR = 0xD9080D15;
-    private static final int CARD = 0xA91A2430;
-    private static final int CARD_HOVER = 0xD12A3745;
-    private static final int BORDER = 0x554A596A;
-    private static final int WHITE = 0xFFF3F5FA;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
-    private static final String[] NAMES = {
-            "Movement Trail", "Target Aura", "Hit Particles", "Jump Circle",
-            "3D Target Ring", "China Hat", "Orbiting Stars", "Damage Tint"
-    };
+public class MenuScreen extends Screen {
+    public static final int DEFAULT_ACCENT = 0xFF7F94DD;
+    public static int ACCENT = DEFAULT_ACCENT;
+    public static int ACCENT_LIGHT = 0xFF9699F0;
+    public static final int TEXT_WHITE = 0xFFF4F1FA;
+    public static final int TEXT_GRAY = 0xFFB9B3C7;
+    public static final int TEXT_DIM = 0xFF7D778A;
+    public static final int TEXT_DARK = 0xFF555162;
+    public static final int SEPARATOR = 0x20FFFFFF;
+    public static int TOGGLE_ON = ACCENT;
+    public static int TOGGLE_OFF = 0xFF302D3A;
+    public static final int TOGGLE_KNOB = 0xFFFFFFFF;
+    public static int SETTING_BG = 0xFF1C1924;
+    public static int SLIDER_BG = 0xFF2B2735;
+    public static int SLIDER_FILL = ACCENT;
+    public static final int CHECKBOX_BG = 0xFF2B2735;
+    public static final int MODULE_HOVER = 0xFFFFFF;
+    public static int SETTING_PANEL_OUTER = 0xFF0D0C12;
+    public static int SETTING_PANEL_INNER = 0xFF15131C;
+    public static int SETTING_INPUT_BG = 0xFF100E16;
+    public static int PANEL_TINT = 0x121018;
+    public static float PANEL_TINT_ALPHA = 0.93f;
+    public static int WINDOW_BG = 0xFF111018;
+    public static int SIDEBAR_BG = 0xFF181521;
+    public static int CARD_BG = 0xFF181620;
+    public static int CARD_HOVER = 0xFF1D1A27;
+    public static int INSET_BG = 0xFF0F0E15;
+    public static int CHIP_BG = 0xFF211E2A;
+    public static int CHIP_TEXT = 0xFFAAA2BC;
+    public static int CHIP_TEXT_ON = 0xFFF7F3FF;
+    public static int VALUE_DIM = 0xFF958DA6;
+    public static int STROKE = 0x12FFFFFF;
+    private static final float DESIGN_W = 520f;
+    private static final float DESIGN_H = 300f;
+    private static final float SIDEBAR_W = 122f;
+    private static final float HEADER_H = 34f;
+    private static final float PAD = 8.5f;
+    private static final float GAP = 6.5f;
+    private static float WINDOW_RADIUS = 10f;
+    private static final float NAV_CATEGORY_Y = 50f;
+    private static final float NAV_TOOLS_Y = 139f;
+    private static final float NAV_ROW_H = 25f;
+    private static final float NAV_TOOL_ROW_H = 21f;
+    private static final long OPEN_MS = 320L;
+    private static final long CLOSE_MS = 240L;
+    private static final long CARD_STAGGER_MS = 34L;
+    private static final long TRANSIENT_STATE_TTL_MS = 20_000L;
+    private static TransientMenuState transientState;
+    private static final String ICON_VISUAL = SolarIcons.VISUAL;
+    private static final String ICON_WAYPOINT = SolarIcons.WAYPOINT;
+    private static final String ICON_CONFIG = SolarIcons.FOLDER;
+    private static final String ICON_UTILS = SolarIcons.UTILS;
+    private static final String ICON_FRIENDS = SolarIcons.FRIENDS;
+    private static final String LOGO_GLYPH = "\uF002";
+    private static final String ICON_BIND = SolarIcons.BIND;
+    private static final String ICON_CLIENT = SolarIcons.SETTINGS;
+    private static final String ICON_PUZZLE = SolarIcons.PUZZLE;
+    private static final String ICON_SEARCH = SolarIcons.SEARCH;
+    private static final Set<String> TOOL_MODULES = Set.of("configs", "friends", "gps", "macros");
+    private final Category[] categories = Arrays.stream(Category.values())
+            .toArray(Category[]::new);
+    private final Map<Module, ModuleCard> cardCache = new LinkedHashMap<>();
+    private final List<ModuleCard> cards = new ArrayList<>();
+    private final float[] navHover = new float[16];
+    private final IntegratedToolPage toolPage = new IntegratedToolPage();
+    private final IntegratedToolPage.Type initialTool;
+    private int activeCategory;
+    private float navIndicator;
+    private IntegratedToolPage.Type activeTool;
+    private float scrollOffset;
+    private float scrollTarget;
+    private float maxScroll;
+    private float scrollbarAlpha;
+    private boolean searchActive;
+    private String searchQuery = "";
+    private float searchFocus;
+    private int typedCharIndex = -1;
+    private long typedCharStartMs;
+    private Module bindingModule;
+    private BindSetting bindingSetting;
+    private ModuleCard focusedCard;
+    private ModuleCard expandedCard;
+    private ModuleCard dragCard;
+    private ColorPickerPopup picker;
+    private String hoverDescription;
+    private String shownDescription;
+    private String descriptionCandidate;
+    private long descriptionSince;
+    private float descriptionAnimation;
+    private long openTime;
+    private boolean closing;
+    private long closeStart;
+    private float fixedScreenScale = 1f;
+    private float virtualW;
+    private float virtualH;
+    private float scale = 1f;
+    private float windowX;
+    private float windowY;
+    private float windowW;
+    private float windowH;
+    private boolean initialToolApplied;
+    private int contentTransitionPhase;
+    private long contentTransitionAt;
+    private int contentTransitionDirection = 1;
+    private int pendingCategory = -1;
+    private IntegratedToolPage.Type pendingTool;
+    private boolean transientStateCaptured;
 
-    private static final String[] DESCRIPTIONS = {
-            "Particles follow your movement.",
-            "A subtle orbit around nearby entities.",
-            "Particles generated when a target is hit.",
-            "A glowing ring appears when you land.",
-            "A decorative marker around your targets.",
-            "A floating particle ring above you.",
-            "Small stars orbit around your player.",
-            "A soft screen tint when taking damage."
-    };
-
-    private static final String[] SYMBOLS = {
-            "✥", "✧", "✦", "◇", "✥", "✧", "✦", "◇"
-    };
-
-    private int page;
-    private int panelX, panelY, panelW, panelH;
-    private int sidebarW = 50;
-    private int scrollRow = 0;
-    private float scrollPosition = 0f;
-    private boolean dragging;
-    private double dragX, dragY;
-    private long lastFrame;
-    private float openAnimation;
-
-    private final float[] switchAnimations = new float[9];
-    private final float[] hoverAnimations = new float[9];
-    private final float[] navHoverAnimations = new float[3];
-
-    private String search = "";
-    private boolean searchFocused;
-
-    public VisualsConfigScreen() {
-        super(Text.literal("Aether Visuals"));
+    public MenuScreen() {
+        this(null);
     }
 
-    private int accent() {
-        return AetherVisualsClient.CONFIG.softTheme
-                ? 0xFFBBA3FF : 0xFF75E2D2;
+    public MenuScreen(IntegratedToolPage.Type initialTool) {
+        super(Text.literal("Enough Visuals"));
+        IntegratedToolPage.Type allowedInitial =
+                initialTool != null && isToolVisible(initialTool) ? initialTool : null;
+        if (categories.length == 0 && allowedInitial == null) {
+            allowedInitial = visibleTools().stream().findFirst().orElse(null);
+        }
+        this.initialTool = allowedInitial;
+    }
+
+    public static void syncTheme() {
+        int accent = CustomTheme.guiAccent();
+        WINDOW_RADIUS = CustomTheme.clickGuiRadius();
+        ACCENT = accent;
+        ACCENT_LIGHT = lighten(accent, 0.34f);
+        TOGGLE_ON = accent;
+        SLIDER_FILL = accent;
+
+        WINDOW_BG = 0xFF08080B;
+        SIDEBAR_BG = 0xFF0B0B0F;
+        CARD_BG = 0xFF101015;
+        CARD_HOVER = 0xFF15151C;
+        INSET_BG = 0xFF09090D;
+        CHIP_BG = 0xFF17171F;
+        CHIP_TEXT = mix(0xFFAAA2BC, accent, 0.14f);
+        CHIP_TEXT_ON = lighten(accent, 0.78f);
+        VALUE_DIM = mix(0xFF958DA6, accent, 0.12f);
+        TOGGLE_OFF = 0xFF27272F;
+        SLIDER_BG = 0xFF24242C;
+        SETTING_BG = 0xFF111117;
+        SETTING_PANEL_OUTER = darken(WINDOW_BG, 0.28f);
+        SETTING_PANEL_INNER = INSET_BG;
+        SETTING_INPUT_BG = darken(INSET_BG, 0.10f);
+        PANEL_TINT = 0x000000;
+        PANEL_TINT_ALPHA = CustomTheme.blurDisabled() ? 1f : 0.93f * CustomTheme.clickGuiOpacity();
+    }
+
+    private static int mix(int base, int tint, float amount) {
+        return 0xFF000000 | (RenderUtil.lerpColor(base, tint, amount) & 0x00FFFFFF);
+    }
+
+    private static int lighten(int color, float amount) {
+        int r = (color >> 16) & 255;
+        int g = (color >> 8) & 255;
+        int b = color & 255;
+        r += Math.round((255 - r) * amount);
+        g += Math.round((255 - g) * amount);
+        b += Math.round((255 - b) * amount);
+        return 0xFF000000 | r << 16 | g << 8 | b;
+    }
+
+    private static int darken(int color, float amount) {
+        int r = Math.round(((color >> 16) & 255) * (1f - amount));
+        int g = Math.round(((color >> 8) & 255) * (1f - amount));
+        int b = Math.round((color & 255) * (1f - amount));
+        return 0xFF000000 | r << 16 | g << 8 | b;
     }
 
     @Override
     protected void init() {
-        panelW = Math.min(920, Math.max(420, width - 18));
-        panelH = Math.min(560, Math.max(340, height - 16));
-
-        panelW = Math.min(panelW, width - 8);
-        panelH = Math.min(panelH, height - 8);
-
-        panelX = (width - panelW) / 2;
-        panelY = (height - panelH) / 2;
-
-        lastFrame = System.currentTimeMillis();
-
-        for (int i = 0; i < switchAnimations.length; i++) {
-            switchAnimations[i] = getToggle(i) ? 1f : 0f;
-        }
-    }
-
-    private float animate(float current, float target, float speed, float dt) {
-        return current + (target - current)
-                * (1f - (float) Math.exp(-speed * dt));
-    }
-
-    private int mix(int a, int b, float t) {
-        t = Math.max(0f, Math.min(1f, t));
-
-        int aa = (a >>> 24) & 255;
-        int ar = (a >>> 16) & 255;
-        int ag = (a >>> 8) & 255;
-        int ab = a & 255;
-
-        int ba = (b >>> 24) & 255;
-        int br = (b >>> 16) & 255;
-        int bg = (b >>> 8) & 255;
-        int bb = b & 255;
-
-        return ((int) (aa + (ba - aa) * t) << 24)
-                | ((int) (ar + (br - ar) * t) << 16)
-                | ((int) (ag + (bg - ag) * t) << 8)
-                | (int) (ab + (bb - ab) * t);
-    }
-
-    private boolean inside(double mx, double my, int x, int y, int w, int h) {
-        return mx >= x && mx <= x + w
-                && my >= y && my <= y + h;
-    }
-
-    private void roundedPanel(
-            DrawContext ctx,
-            int x, int y,
-            int w, int h,
-            int color
-    ) {
-        ctx.fill(x + 3, y, x + w - 3, y + h, color);
-        ctx.fill(x + 1, y + 2, x + w - 1, y + h - 2, color);
-        ctx.fill(x, y + 4, x + w, y + h - 4, color);
-    }
-
-    @Override
-    public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        long now = System.currentTimeMillis();
-
-        float dt = Math.min((now - lastFrame) / 1000f, 0.05f);
-        lastFrame = now;
-
-        openAnimation = animate(openAnimation, 1f, 9f, dt);
-
-        int accent = accent();
-        int px = panelX;
-        int py = panelY;
-
-        ctx.fill(
-                0, 0, width, height,
-                (int) (0x65050A12 * openAnimation) & 0xFF000000
-                        | 0x00050A12
-        );
-
-        ctx.getMatrices().push();
-
-        float scale = 0.965f + openAnimation * 0.035f;
-
-        ctx.getMatrices().translate(
-                px + panelW / 2f,
-                py + panelH / 2f,
-                0
-        );
-
-        ctx.getMatrices().scale(scale, scale, 1f);
-
-        ctx.getMatrices().translate(
-                -(px + panelW / 2f),
-                -(py + panelH / 2f),
-                0
-        );
-
-        roundedPanel(ctx, px - 2, py - 2,
-                panelW + 4, panelH + 4, 0x55000000);
-
-        roundedPanel(ctx, px, py,
-                panelW, panelH, PANEL);
-
-        ctx.fill(px + 8, py,
-                px + panelW - 8, py + 2, accent);
-
-        // Sidebar
-        roundedPanel(ctx, px, py + 2,
-                sidebarW + 4, panelH - 2, SIDEBAR);
-
-        ctx.fill(px + sidebarW, py + 15,
-                px + sidebarW + 1, py + panelH - 15, BORDER);
-
-        ctx.drawCenteredTextWithShadow(
-                textRenderer, Text.literal("✧"),
-                px + sidebarW / 2, py + 20, WHITE
-        );
-
-        ctx.drawCenteredTextWithShadow(
-                textRenderer, Text.literal("A"),
-                px + sidebarW / 2, py + 36, accent
-        );
-
-        ctx.fill(px + 15, py + 62,
-                px + sidebarW - 15, py + 63, BORDER);
-
-        drawNavigation(ctx, mouseX, mouseY, 0, "✥", py + 83, dt);
-        drawNavigation(ctx, mouseX, mouseY, 1, "▣", py + 128, dt);
-        drawNavigation(ctx, mouseX, mouseY, 2, "⚙", py + 173, dt);
-
-        ctx.drawCenteredTextWithShadow(
-                textRenderer, Text.literal("•"),
-                px + sidebarW / 2, py + panelH - 28, accent
-        );
-
-        int contentX = px + sidebarW + 15;
-        int contentRight = px + panelW - 15;
-        int contentW = contentRight - contentX;
-
-        // Header
-        String heading = page == 0 ? "Effects"
-                : page == 1 ? "HUD Settings" : "Appearance";
-
-        String subheading = page == 0
-                ? "Your visual modules, your style."
-                : page == 1
-                ? "Customize your in-game information."
-                : "Personalize the Aether interface.";
-
-        ctx.drawTextWithShadow(
-                textRenderer, Text.literal(heading),
-                contentX, py + 11, TEXT
-        );
-
-        ctx.drawText(
-                textRenderer, Text.literal(subheading),
-                contentX, py + 25, MUTED, false
-        );
-
-        // Search field
-        int searchW = Math.min(190, Math.max(120, contentW / 3));
-        int searchX = contentRight - searchW - 29;
-        int searchY = py + 9;
-
-        boolean searchHover = inside(
-                mouseX, mouseY,
-                searchX, searchY, searchW, 22
-        );
-
-        roundedPanel(
-                ctx, searchX, searchY, searchW, 22,
-                searchFocused ? 0xEE202A35
-                        : searchHover ? CARD_HOVER : 0xB9161E29
-        );
-
-        ctx.drawText(
-                textRenderer, Text.literal("⌕"),
-                searchX + 7, searchY + 7, MUTED, false
-        );
-
-        String shownSearch = search.isEmpty() ? "Search..." : search;
-        int searchColor = search.isEmpty() ? FAINT : TEXT;
-
-        ctx.drawText(
-                textRenderer,
-                Text.literal(textRenderer.trimToWidth(
-                        shownSearch, searchW - 37)),
-                searchX + 22, searchY + 7, searchColor, false
-        );
-
-        // Close button
-        int closeX = contentRight - 23;
-
-        boolean closeHover = inside(
-                mouseX, mouseY,
-                closeX, searchY, 22, 22
-        );
-
-        roundedPanel(
-                ctx, closeX, searchY, 22, 22,
-                closeHover ? 0xFF713B49 : 0xB9202935
-        );
-
-        ctx.drawCenteredTextWithShadow(
-                textRenderer, Text.literal("×"),
-                closeX + 11, searchY + 6,
-                closeHover ? WHITE : MUTED
-        );
-
-        ctx.fill(contentX, py + 43,
-                contentRight, py + 44, BORDER);
-
-        // Green gradient
-        for (int i = 0; i < 10; i++) {
-            int y0 = py + 44 + (panelH - 44) * i / 10;
-            int y1 = py + 44 + (panelH - 44) * (i + 1) / 10;
-            int a = 2 + i * 3;
-
-            ctx.fill(
-                    px + 2, y0,
-                    px + panelW - 2, y1,
-                    (a << 24) | 0x002D6B43
-            );
-        }
-
-        if (page == 0) {
-            renderEffects(ctx, mouseX, mouseY, dt, contentX, contentW);
-        } else if (page == 1) {
-            renderHud(ctx, mouseX, mouseY, dt, contentX, contentW);
-        } else {
-            renderAppearance(ctx, mouseX, mouseY, contentX, contentW);
-        }
-
-        // Footer
-        int footerY = py + panelH - 23;
-
-        ctx.fill(contentX, footerY - 7,
-                contentRight, footerY - 6, BORDER);
-
-        ctx.drawText(
-                textRenderer,
-                Text.literal("✧  A E T H E R   V I S U A L S"),
-                contentX, footerY, MUTED, false
-        );
-
-        String hint = "RIGHT SHIFT  ·  ESC TO CLOSE";
-
-        ctx.drawText(
-                textRenderer, Text.literal(hint),
-                contentRight - textRenderer.getWidth(hint),
-                footerY, FAINT, false
-        );
-
-        ctx.getMatrices().pop();
-    }
-
-    private void drawNavigation(
-            DrawContext ctx,
-            int mx, int my,
-            int id, String icon,
-            int y, float dt
-    ) {
-        int x = panelX + 9;
-        int w = sidebarW - 18;
-
-        boolean selected = page == id;
-        boolean hovered = inside(mx, my, x, y - 10, w, 34);
-
-        navHoverAnimations[id] = animate(
-                navHoverAnimations[id],
-                hovered ? 1f : 0f,
-                13f, dt
-        );
-
-        if (selected) {
-            roundedPanel(ctx, x, y - 10, w, 34, 0x663B4658);
-            ctx.fill(x, y - 10, x + 2, y + 24, accent());
-        } else if (navHoverAnimations[id] > 0.01f) {
-            roundedPanel(
-                    ctx, x, y - 10, w, 34,
-                    mix(0x001D2936, 0xAA344252,
-                            navHoverAnimations[id])
-            );
-        }
-
-        ctx.drawCenteredTextWithShadow(
-                textRenderer, Text.literal(icon),
-                x + w / 2, y + 2,
-                selected ? WHITE : MUTED
-        );
-    }
-
-    private int[] getFilteredModules() {
-        int[] result = new int[8];
-        int count = 0;
-        String query = search.toLowerCase();
-
-        for (int i = 0; i < 8; i++) {
-            if (query.isBlank()
-                    || NAMES[i].toLowerCase().contains(query)
-                    || DESCRIPTIONS[i].toLowerCase().contains(query)) {
-                result[count++] = i;
+        super.init();
+        openTime = System.currentTimeMillis();
+        closing = false;
+        closeStart = 0L;
+        transientStateCaptured = false;
+        searchActive = false;
+        searchQuery = "";
+        searchFocus = 0f;
+        typedCharIndex = -1;
+        bindingModule = null;
+        bindingSetting = null;
+        focusedCard = null;
+        expandedCard = null;
+        dragCard = null;
+        picker = null;
+        descriptionCandidate = null;
+        shownDescription = null;
+        descriptionAnimation = 0f;
+        scrollOffset = scrollTarget = 0f;
+        TransientMenuState restored = initialTool == null ? recentTransientState() : null;
+        if (restored != null) {
+            activeCategory = indexOf(restored.category());
+            activeTool = restored.tool() != null && isToolVisible(restored.tool()) ? restored.tool() : null;
+            if (activeTool != null) {
+                toolPage.activate(activeTool);
+                initialToolApplied = true;
             }
+            searchQuery = restored.searchQuery() == null ? "" : restored.searchQuery();
+        } else if (!initialToolApplied && initialTool != null && isToolVisible(initialTool)) {
+            activeTool = initialTool;
+            toolPage.activate(initialTool);
+            initialToolApplied = true;
         }
-
-        return java.util.Arrays.copyOf(result, count);
-    }
-
-    private void renderEffects(
-            DrawContext ctx,
-            int mx, int my,
-            float dt,
-            int contentX, int contentW
-    ) {
-        int enabled = 0;
-
-        for (int i = 0; i < 8; i++) {
-            if (getToggle(i)) enabled++;
-        }
-
-        ctx.drawText(
-                textRenderer,
-                Text.literal(enabled + " / 8 ACTIVE"),
-                contentX, panelY + 51, TEXT, false
-        );
-
-        int cardH = 43;
-        int gapX = 9;
-        int gapY = 7;
-
-        int startY = panelY + 72;
-        int footerTop = panelY + panelH - 34;
-
-        int viewportH = Math.max(cardH, footerTop - startY - 2);
-
-        int visibleRows = Math.max(
-                1, (viewportH + gapY) / (cardH + gapY)
-        );
-
-        int[] filtered = getFilteredModules();
-
-        int totalRows = (filtered.length + 1) / 2;
-        int maxScroll = Math.max(0, totalRows - visibleRows);
-
-        scrollRow = Math.max(0, Math.min(scrollRow, maxScroll));
-
-        scrollPosition = animate(
-                scrollPosition, scrollRow, 13f, dt
-        );
-
-        int arrowW = 17;
-        int listW = contentW - arrowW - 7;
-        int cardW = (listW - gapX) / 2;
-        int step = cardH + gapY;
-
-        // Up and down arrows
-        int arrowX = contentX + contentW - arrowW;
-
-        roundedPanel(
-                ctx, arrowX, startY + 2, arrowW, 20,
-                scrollRow > 0 ? 0xCC354353 : 0x77202935
-        );
-
-        ctx.drawCenteredTextWithShadow(
-                textRenderer, Text.literal("▲"),
-                arrowX + arrowW / 2, startY + 8,
-                scrollRow > 0 ? WHITE : FAINT
-        );
-
-        roundedPanel(
-                ctx, arrowX, footerTop - 22, arrowW, 20,
-                scrollRow < maxScroll ? 0xCC354353 : 0x77202935
-        );
-
-        ctx.drawCenteredTextWithShadow(
-                textRenderer, Text.literal("▼"),
-                arrowX + arrowW / 2, footerTop - 16,
-                scrollRow < maxScroll ? WHITE : FAINT
-        );
-
-        // Module viewport
-        ctx.enableScissor(
-                contentX, startY,
-                contentX + listW, footerTop
-        );
-
-        for (int index = 0; index < filtered.length; index++) {
-            int id = filtered[index];
-            int row = index / 2;
-            int col = index % 2;
-
-            int x = contentX + col * (cardW + gapX);
-            int y = startY + Math.round(
-                    (row - scrollPosition) * step
-            );
-
-            if (y + cardH < startY || y > footerTop) continue;
-
-            drawModule(
-                    ctx, mx, my,
-                    x, y, cardW, cardH, id, dt
-            );
-        }
-
-        ctx.disableScissor();
-
-        if (filtered.length == 0) {
-            ctx.drawCenteredTextWithShadow(
-                    textRenderer,
-                    Text.literal("No modules found"),
-                    contentX + listW / 2,
-                    startY + 24,
-                    MUTED
-            );
-        }
-    }
-
-    private void drawModule(
-            DrawContext ctx,
-            int mx, int my,
-            int x, int y,
-            int w, int h,
-            int id, float dt
-    ) {
-        boolean enabled = getToggle(id);
-        boolean hovered = inside(mx, my, x, y, w, h);
-
-        hoverAnimations[id] = animate(
-                hoverAnimations[id],
-                hovered ? 1f : 0f,
-                15f, dt
-        );
-
-        switchAnimations[id] = animate(
-                switchAnimations[id],
-                enabled ? 1f : 0f,
-                14f, dt
-        );
-
-        float hover = hoverAnimations[id];
-        float state = switchAnimations[id];
-
-        roundedPanel(
-                ctx, x, y, w, h,
-                mix(0xB51B2530, 0xE02B3944, hover)
-        );
-
-        if (state > 0.02f) {
-            ctx.fill(
-                    x + 3, y,
-                    x + w - 3, y + 1,
-                    mix(0x003D9A83, accent(), state)
-            );
-        }
-
-        ctx.drawCenteredTextWithShadow(
-                textRenderer,
-                Text.literal(SYMBOLS[id]),
-                x + 13, y + 15,
-                mix(0xFFD8E0E7, accent(), state)
-        );
-
-        int switchW = 27;
-        int switchH = 12;
-
-        int switchX = x + w - switchW - 8;
-        int switchY = y + (h - switchH) / 2;
-
-        int titleX = x + 28;
-        int titleMax = Math.max(40, switchX - titleX - 25);
-
-        ctx.drawTextWithShadow(
-                textRenderer,
-                Text.literal(textRenderer.trimToWidth(
-                        NAMES[id], titleMax)),
-                titleX, y + 7, TEXT
-        );
-
-        ctx.drawText(
-                textRenderer,
-                Text.literal(textRenderer.trimToWidth(
-                        DESCRIPTIONS[id], titleMax)),
-                titleX, y + 22, MUTED, false
-        );
-
-        ctx.drawCenteredTextWithShadow(
-                textRenderer,
-                Text.literal("›"),
-                switchX - 11, y + 14,
-                mix(FAINT, WHITE, hover)
-        );
-
-        roundedPanel(
-                ctx, switchX, switchY,
-                switchW, switchH,
-                mix(0xFF394451, accent(), state)
-        );
-
-        int knobX = switchX + 2 + Math.round(state * 11f);
-
-        roundedPanel(
-                ctx, knobX, switchY + 2,
-                8, 8, 0xFF101722
-        );
-    }
-
-    private void renderHud(
-            DrawContext ctx,
-            int mx, int my,
-            float dt,
-            int x, int w
-    ) {
-        drawModule(
-                ctx, mx, my,
-                x, panelY + 91,
-                w, 64, 8, dt
-        );
-
-        int y = panelY + 177;
-
-        roundedPanel(ctx, x, y, w, 150, CARD);
-
-        ctx.drawTextWithShadow(
-                textRenderer, Text.literal("LIVE PREVIEW"),
-                x + 15, y + 13, TEXT
-        );
-
-        ctx.drawText(
-                textRenderer,
-                Text.literal("This is how your in-game HUD appears."),
-                x + 15, y + 30, MUTED, false
-        );
-
-        int px = x + 16;
-        int py = y + 58;
-
-        roundedPanel(
-                ctx, px, py,
-                Math.min(260, w - 32),
-                72, 0xE909101A
-        );
-
-        ctx.fill(px, py + 5, px + 2, py + 67, accent());
-
-        ctx.drawTextWithShadow(
-                textRenderer, Text.literal("AETHER"),
-                px + 13, py + 10, TEXT
-        );
-
-        ctx.drawText(
-                textRenderer, Text.literal("VISUALS"),
-                px + 59, py + 10, accent(), false
-        );
-
-        ctx.drawText(
-                textRenderer, Text.literal("Visual modules active"),
-                px + 13, py + 31, MUTED, false
-        );
-
-        ctx.drawText(
-                textRenderer,
-                Text.literal("FPS  ·  " + minecraftFps()),
-                px + 13, py + 48, MUTED, false
-        );
-    }
-
-    private int minecraftFps() {
-        return net.minecraft.client.MinecraftClient
-                .getInstance().getCurrentFps();
-    }
-
-    private void renderAppearance(
-            DrawContext ctx,
-            int mx, int my,
-            int x, int w
-    ) {
-        drawAction(
-                ctx, mx, my,
-                x, panelY + 91, w, 67,
-                "Accent Theme",
-                AetherVisualsClient.CONFIG.softTheme
-                        ? "Violet / Lavender" : "Mint / Aqua",
-                "Switch between the two Aether color palettes."
-        );
-
-        drawAction(
-                ctx, mx, my,
-                x, panelY + 174, w, 67,
-                "Particle Density",
-                "Level " + AetherVisualsClient.CONFIG.particleDensity + " / 4",
-                "Adjust the intensity of your visual effects."
-        );
-    }
-
-    private void drawAction(
-            DrawContext ctx,
-            int mx, int my,
-            int x, int y,
-            int w, int h,
-            String title,
-            String value,
-            String description
-    ) {
-        boolean hovered = inside(mx, my, x, y, w, h);
-
-        roundedPanel(
-                ctx, x, y, w, h,
-                hovered ? CARD_HOVER : CARD
-        );
-
-        ctx.fill(
-                x + 1, y + 1,
-                x + w - 1, y + 2, accent()
-        );
-
-        ctx.drawTextWithShadow(
-                textRenderer, Text.literal(title),
-                x + 14, y + 12, TEXT
-        );
-
-        ctx.drawText(
-                textRenderer, Text.literal(description),
-                x + 14, y + 32, MUTED, false
-        );
-
-        int boxW = Math.min(150, w / 3);
-        int bx = x + w - boxW - 12;
-
-        roundedPanel(
-                ctx, bx, y + 17,
-                boxW, 30, 0xFF26313F
-        );
-
-        ctx.drawCenteredTextWithShadow(
-                textRenderer,
-                Text.literal(textRenderer.trimToWidth(value, boxW - 12)),
-                bx + boxW / 2, y + 27, accent()
-        );
-    }
-
-    private boolean getToggle(int id) {
-        var c = AetherVisualsClient.CONFIG;
-
-        return switch (id) {
-            case 0 -> c.movementTrail;
-            case 1 -> c.targetAura;
-            case 2 -> c.hitParticles;
-            case 3 -> c.jumpCircle;
-            case 4 -> c.targetRing3d;
-            case 5 -> c.chinaHat;
-            case 6 -> c.orbitingStars;
-            case 7 -> c.damageTint;
-            case 8 -> c.hud;
-            default -> false;
-        };
-    }
-
-    private void toggle(int id) {
-        var c = AetherVisualsClient.CONFIG;
-
-        switch (id) {
-            case 0 -> c.movementTrail = !c.movementTrail;
-            case 1 -> c.targetAura = !c.targetAura;
-            case 2 -> c.hitParticles = !c.hitParticles;
-            case 3 -> c.jumpCircle = !c.jumpCircle;
-            case 4 -> c.targetRing3d = !c.targetRing3d;
-            case 5 -> c.chinaHat = !c.chinaHat;
-            case 6 -> c.orbitingStars = !c.orbitingStars;
-            case 7 -> c.damageTint = !c.damageTint;
-            case 8 -> c.hud = !c.hud;
-            default -> {
-                return;
-            }
-        }
-
-        c.save();
-    }
-
-    @Override
-    public boolean mouseClicked(double mx, double my, int button) {
-        if (button != 0) {
-            return super.mouseClicked(mx, my, button);
-        }
-
-        int contentX = panelX + sidebarW + 15;
-        int contentRight = panelX + panelW - 15;
-        int contentW = contentRight - contentX;
-
-        int searchW = Math.min(190, Math.max(120, contentW / 3));
-        int searchX = contentRight - searchW - 29;
-        int searchY = panelY + 9;
-
-        if (inside(mx, my, contentRight - 23, searchY, 22, 22)) {
-            close();
-            return true;
-        }
-
-        if (inside(mx, my, searchX, searchY, searchW, 22)) {
-            searchFocused = true;
-            return true;
-        }
-
-        searchFocused = false;
-
-        // Navigation
-        int navX = panelX + 9;
-        int navW = sidebarW - 18;
-
-        if (inside(mx, my, navX, panelY + 73, navW, 34)) {
-            page = 0;
-            search = "";
-            scrollRow = 0;
-            return true;
-        }
-
-        if (inside(mx, my, navX, panelY + 118, navW, 34)) {
-            page = 1;
-            search = "";
-            scrollRow = 0;
-            return true;
-        }
-
-        if (inside(mx, my, navX, panelY + 163, navW, 34)) {
-            page = 2;
-            search = "";
-            scrollRow = 0;
-            return true;
-        }
-
-        if (page == 0) {
-            int cardH = 43;
-            int gapX = 9;
-            int gapY = 7;
-
-            int startY = panelY + 72;
-            int footerTop = panelY + panelH - 34;
-
-            int viewportH = Math.max(
-                    cardH, footerTop - startY - 2
-            );
-
-            int visibleRows = Math.max(
-                    1, (viewportH + gapY) / (cardH + gapY)
-            );
-
-            int[] filtered = getFilteredModules();
-
-            int maxScroll = Math.max(
-                    0, (filtered.length + 1) / 2 - visibleRows
-            );
-
-            int arrowX = contentX + contentW - 17;
-
-            if (inside(mx, my, arrowX, startY + 2, 17, 20)) {
-                scrollRow = Math.max(0, scrollRow - 1);
-                return true;
-            }
-
-            if (inside(mx, my, arrowX, footerTop - 22, 17, 20)) {
-                scrollRow = Math.min(maxScroll, scrollRow + 1);
-                return true;
-            }
-
-            int listW = contentW - 24;
-            int cardW = (listW - gapX) / 2;
-            int step = cardH + gapY;
-
-            for (int index = 0; index < filtered.length; index++) {
-                int row = index / 2;
-                int col = index % 2;
-                int id = filtered[index];
-
-                int x = contentX + col * (cardW + gapX);
-                int y = startY + Math.round(
-                        (row - scrollPosition) * step
-                );
-
-                if (inside(mx, my, x, y, cardW, cardH)) {
-                    toggle(id);
-                    return true;
+        navIndicator = navTargetBaseY();
+        Arrays.fill(navHover, 0f);
+
+        cardCache.clear();
+        for (Category category : categories) {
+            List<Module> modules = ModuleManager.getInstance().getModulesByCategory(category);
+            modules.sort(MenuScreen::compareModules);
+            for (Module module : modules) {
+                if (!TOOL_MODULES.contains(module.getId())) {
+                    cardCache.put(module, new ModuleCard(module, this));
                 }
             }
-
-        } else if (page == 1
-                && inside(mx, my, contentX, panelY + 91, contentW, 64)) {
-
-            toggle(8);
-            return true;
-
-        } else if (page == 2) {
-
-            if (inside(mx, my, contentX, panelY + 91, contentW, 67)) {
-                AetherVisualsClient.CONFIG.softTheme =
-                        !AetherVisualsClient.CONFIG.softTheme;
-
-                AetherVisualsClient.CONFIG.save();
-                return true;
-            }
-
-            if (inside(mx, my, contentX, panelY + 174, contentW, 67)) {
-                AetherVisualsClient.CONFIG.particleDensity =
-                        AetherVisualsClient.CONFIG.particleDensity % 4 + 1;
-
-                AetherVisualsClient.CONFIG.save();
-                return true;
-            }
         }
-
-        // Drag panel from header
-        if (inside(
-                mx, my,
-                panelX + sidebarW,
-                panelY,
-                panelW - sidebarW,
-                58
-        )) {
-            dragging = true;
-            dragX = mx - panelX;
-            dragY = my - panelY;
-            return true;
-        }
-
-        return super.mouseClicked(mx, my, button);
-    }
-
-    @Override
-    public boolean charTyped(char chr, int modifiers) {
-        if (searchFocused
-                && !Character.isISOControl(chr)
-                && search.length() < 32) {
-
-            search += chr;
-            scrollRow = 0;
-            return true;
-        }
-
-        return super.charTyped(chr, modifiers);
-    }
-
-    @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE
-                || keyCode == GLFW.GLFW_KEY_RIGHT_SHIFT) {
-            close();
-            return true;
-        }
-
-        if (searchFocused) {
-            if (keyCode == GLFW.GLFW_KEY_BACKSPACE && !search.isEmpty()) {
-                search = search.substring(0, search.length() - 1);
-                scrollRow = 0;
-                return true;
-            }
-
-            if (keyCode == GLFW.GLFW_KEY_ENTER) {
-                searchFocused = false;
-                return true;
-            }
-        }
-
-        return super.keyPressed(keyCode, scanCode, modifiers);
-    }
-
-    @Override
-    public boolean mouseDragged(
-            double mx, double my,
-            int button, double dx, double dy
-    ) {
-        if (dragging && button == 0) {
-            panelX = Math.max(
-                    0, Math.min((int) (mx - dragX), width - panelW)
-            );
-
-            panelY = Math.max(
-                    0, Math.min((int) (my - dragY), height - panelH)
-            );
-
-            return true;
-        }
-
-        return super.mouseDragged(mx, my, button, dx, dy);
-    }
-
-    @Override
-    public boolean mouseReleased(double mx, double my, int button) {
-        if (button == 0 && dragging) {
-            dragging = false;
-            return true;
-        }
-
-        return super.mouseReleased(mx, my, button);
-    }
-
-    @Override
-    public boolean mouseScrolled(
-            double mouseX, double mouseY,
-            double horizontalAmount, double verticalAmount
-    ) {
-        if (page == 0) {
-            int contentX = panelX + sidebarW + 15;
-            int contentW = panelX + panelW - 15 - contentX;
-
-            int startY = panelY + 72;
-            int footerTop = panelY + panelH - 34;
-
-            int cardH = 43;
-            int gapY = 7;
-
-            int visibleRows = Math.max(
-                    1,
-                    (Math.max(cardH, footerTop - startY - 2) + gapY)
-                            / (cardH + gapY)
-            );
-
-            int maxScroll = Math.max(
-                    0,
-                    (getFilteredModules().length + 1) / 2 - visibleRows
-            );
-
-            if (verticalAmount < 0) {
-                scrollRow = Math.min(maxScroll, scrollRow + 1);
-            } else if (verticalAmount > 0) {
-                scrollRow = Math.max(0, scrollRow - 1);
-            } else {
-                return super.mouseScrolled(
-                        mouseX, mouseY,
-                        horizontalAmount, verticalAmount
-                );
-            }
-
-            return true;
-        }
-
-        return super.mouseScrolled(
-                mouseX, mouseY,
-                horizontalAmount, verticalAmount
-        );
+        rebuildCards(0, openTime + 55L);
+        if (restored != null) restoreTransientState(restored);
     }
 
     @Override
     public boolean shouldPause() {
         return false;
+    }
+
+    @Override
+    public boolean shouldCloseOnEsc() {
+        return false;
+    }
+
+    @Override
+    public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+    }
+
+    private void updateLayout() {
+        fixedScreenScale = ScreenScaleUtil.scale();
+        virtualW = ScreenScaleUtil.virtualWidth();
+        virtualH = ScreenScaleUtil.virtualHeight();
+        if (virtualW <= 0f) virtualW = width;
+        if (virtualH <= 0f) virtualH = height;
+
+        float requested = 1f;
+        GuiSize size = ModuleManager.getInstance().get(GuiSize.class);
+        if (size != null && size.isEnabled()) requested = size.percent() / 50f;
+        float fit = Math.min((virtualW - 30f) / DESIGN_W, (virtualH - 22f) / DESIGN_H);
+        scale = Math.max(0.50f, Math.min(requested, fit));
+        windowW = DESIGN_W * scale;
+        windowH = DESIGN_H * scale;
+        windowX = (virtualW - windowW) * 0.5f;
+        windowY = (virtualH - windowH) * 0.5f;
+    }
+
+    private float mainX() { return windowX + SIDEBAR_W * scale; }
+    private float mainW() { return windowW - SIDEBAR_W * scale; }
+    private float contentX() { return mainX() + PAD * scale; }
+    private float contentY() { return windowY + (HEADER_H + 7f) * scale; }
+    private float contentW() { return mainW() - PAD * 2f * scale; }
+    private float contentH() { return windowH - (HEADER_H + 7f) * scale - 8f * scale; }
+    public float colWidth() { return (contentW() - GAP * scale) * 0.5f; }
+    public float uiScale() { return scale; }
+
+    private void rebuildCards(int direction, long introBase) {
+        cards.clear();
+        List<Module> selected = new ArrayList<>();
+        String query = searchQuery.trim().toLowerCase(Locale.ROOT);
+        for (Module module : cardCache.keySet()) {
+            if (!query.isEmpty()) {
+                String name = module.getName().toLowerCase(Locale.ROOT);
+                String description = module.getDescription().toLowerCase(Locale.ROOT);
+                if (name.contains(query) || description.contains(query)) selected.add(module);
+            } else if (module.getCategory() == categories[activeCategory]) {
+                selected.add(module);
+            }
+        }
+        if (!query.isEmpty()) {
+            selected.sort((a, b) -> {
+                int pinned = comparePinnedModules(a, b);
+                if (pinned != 0) return pinned;
+                boolean ap = a.getName().toLowerCase(Locale.ROOT).startsWith(query);
+                boolean bp = b.getName().toLowerCase(Locale.ROOT).startsWith(query);
+                if (ap != bp) return ap ? -1 : 1;
+                return a.getName().compareToIgnoreCase(b.getName());
+            });
+        }
+        float approxCardH = 45f * Math.max(1f, scale);
+        int topVisibleRow = Math.max(0, (int) ((-scrollOffset) / approxCardH));
+        for (int i = 0; i < selected.size(); i++) {
+            ModuleCard card = cardCache.get(selected.get(i));
+            card.column = i & 1;
+            int row = i / 2;
+            int distFromVisible = Math.abs(row - topVisibleRow);
+            long delay = distFromVisible * 24L;
+            card.beginIntro(introBase + delay, direction);
+            cards.add(card);
+        }
+        scrollOffset = Math.max(scrollOffset, -16f * scale);
+        scrollTarget = 0f;
+    }
+
+    private static int compareModules(Module a, Module b) {
+        int pinned = comparePinnedModules(a, b);
+        return pinned != 0 ? pinned : a.getName().compareToIgnoreCase(b.getName());
+    }
+
+    private static int comparePinnedModules(Module a, Module b) {
+        boolean aOptimization = "optimization".equals(a.getId());
+        boolean bOptimization = "optimization".equals(b.getId());
+        return aOptimization == bOptimization ? 0 : aOptimization ? -1 : 1;
+    }
+
+    @Override
+    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+        if (client == null || client.world == null) RenderUtil.beginFrame();
+        StencilUtil.resetRenderState();
+        syncTheme();
+        updateLayout();
+        int mx = Math.round(ScreenScaleUtil.screenToVirtual(mouseX));
+        int my = Math.round(ScreenScaleUtil.screenToVirtual(mouseY));
+
+        GlassUtil.BLUR_OFFSET = CustomTheme.clickGuiBlurLevel();
+        if (CustomTheme.clickGuiBlurEnabled()) GlassUtil.beginFrame(); else GlassUtil.skipFrame();
+        RenderSystem.disableDepthTest();
+        RenderSystem.depthMask(false);
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+
+        long now = System.currentTimeMillis();
+        if (closing && now - closeStart >= CLOSE_MS + 35L) {
+            StencilUtil.resetRenderState();
+            if (client != null && client.currentScreen == this) client.setScreen(null);
+            RenderSystem.depthMask(true);
+            StencilUtil.resetRenderState();
+            return;
+        }
+
+        float progress = !closing
+                ? clamp((now - openTime) / (float) OPEN_MS)
+                : 1f - clamp((now - closeStart) / (float) CLOSE_MS);
+        float geometry = closing ? RenderUtil.easeInCubic(progress) : RenderUtil.easeOutCubic(progress);
+        float alpha = geometry;
+        float windowScale = 0.76f + 0.24f * geometry;
+
+        float frame = RenderUtil.getFrameDelta();
+        scrollOffset = RenderUtil.animate(scrollOffset, scrollTarget, 0.30f, frame);
+        navIndicator = RenderUtil.animate(navIndicator, navTargetBaseY(), 0.25f, frame);
+        searchFocus = RenderUtil.animate(searchFocus, searchActive ? 1f : 0f, 0.27f, frame);
+        boolean scrolling = Math.abs(scrollTarget - scrollOffset) > 0.4f;
+        scrollbarAlpha = RenderUtil.animate(scrollbarAlpha, scrolling || maxScroll > 0.5f ? 1f : 0f, 0.18f, frame);
+        hoverDescription = null;
+
+        context.getMatrices().push();
+        context.getMatrices().scale(fixedScreenScale, fixedScreenScale, 1f);
+        float previousScissorScale = HudElement.setActiveScissorScale(fixedScreenScale);
+        float centerX = windowX + windowW * 0.5f;
+        float centerY = windowY + windowH * 0.5f;
+        try {
+            float[] previousScissorTransform = StencilUtil.setLocalScissorTransform(windowScale, centerX, centerY);
+            try {
+                context.getMatrices().push();
+                try {
+                    context.getMatrices().translate(centerX, centerY, 0f);
+                    context.getMatrices().scale(windowScale, windowScale, 1f);
+                    context.getMatrices().translate(-centerX, -centerY, 0f);
+                    renderWindow(context, mx, my, alpha, now);
+                } finally {
+                    context.getMatrices().pop();
+                }
+            } finally {
+                StencilUtil.restoreLocalScissorTransform(previousScissorTransform);
+            }
+
+            renderHint(context, alpha, now);
+            if (picker != null) {
+                if (picker.isFinished()) picker = null;
+                else picker.render(context, scale, mx, my, alpha);
+            }
+        } finally {
+            HudElement.setActiveScissorScale(previousScissorScale);
+            context.getMatrices().pop();
+        }
+
+        RenderSystem.depthMask(true);
+        StencilUtil.resetRenderState();
+        MouseParticles.renderScreen(context, mouseX, mouseY, delta);
+    }
+
+    private void renderWindow(DrawContext context, int mx, int my, float alpha, long now) {
+        RenderUtil.drawShadow(context, windowX, windowY, windowW, windowH, WINDOW_RADIUS * scale, 15f * scale,
+                RenderUtil.withAlpha(0x050309, 0.50f * alpha));
+        GlassUtil.drawGlassPanel(context, windowX, windowY, windowW, windowH, WINDOW_RADIUS * scale,
+                WINDOW_BG & 0x00FFFFFF, PANEL_TINT_ALPHA * alpha, alpha * alpha);
+        RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+        renderSidebar(context, mx, my, alpha, now);
+        renderHeader(context, mx, my, alpha, now);
+        updateContentTransition(now);
+        float transitionAlpha = 1f;
+        float transitionOffset = 0f;
+        if (contentTransitionPhase == 1) {
+            float p = clamp((now - contentTransitionAt) / 145f);
+            transitionAlpha = 1f - RenderUtil.easeInCubic(p);
+            transitionOffset = -RenderUtil.easeInCubic(p) * 9f * scale * contentTransitionDirection;
+        } else if (contentTransitionPhase == 2) {
+            float p = clamp((now - contentTransitionAt) / 360f);
+            transitionAlpha = RenderUtil.easeOutCubic(p);
+            transitionOffset = (1f - RenderUtil.easeOutQuart(p)) * 11f * scale * contentTransitionDirection;
+        }
+        context.getMatrices().push();
+        context.getMatrices().translate(transitionOffset, 0f, 0f);
+        renderContent(context, mx, my, alpha * transitionAlpha, now);
+        context.getMatrices().pop();
+    }
+
+    private void renderSidebar(DrawContext context, int mx, int my, float alpha, long now) {
+        float sw = SIDEBAR_W * scale;
+        StencilUtil.enableScissor(windowX, windowY, sw, windowH);
+        GlassUtil.drawGlassPanel(context, windowX, windowY + 0.5f * scale, sw + WINDOW_RADIUS * scale, windowH - scale,
+                WINDOW_RADIUS * scale, 0x030305, 0.82f * alpha, 0.94f * alpha);
+        StencilUtil.disableScissor();
+        RenderUtil.drawRoundedRect(context, windowX, windowY, sw, windowH,
+                WINDOW_RADIUS * scale, 0f, 0f, WINDOW_RADIUS * scale,
+                RenderUtil.withAlpha(SIDEBAR_BG, 0.82f * alpha));
+        RenderUtil.drawRect(context, windowX + sw - 0.5f, windowY + 1f, 0.5f, windowH - 2f,
+                RenderUtil.withAlpha(0xFFFFFF, 0.045f * alpha));
+
+        float brandIntro = intro(now, openTime + 35L, 260L);
+        float logoX = windowX + 10.1f * scale;
+        float logoY = windowY + 11.8f * scale;
+        float logoSize = 17f * scale * (0.82f + 0.18f * RenderUtil.easeOutBack(brandIntro));
+        CustomFontRenderer.drawText(context, LOGO_GLYPH, logoX, logoY, logoSize,
+                RenderUtil.withAlpha(ACCENT_LIGHT, alpha * brandIntro), FontWeight.LOGO);
+        CustomFontRenderer.drawText(context, Info.DISPLAY_NAME, windowX + 38f * scale, windowY + 12.7f * scale,
+                8.5f * scale, RenderUtil.withAlpha(TEXT_WHITE, alpha * brandIntro), FontWeight.SEMIBOLD);
+        CustomFontRenderer.drawText(context, Info.VERSION, windowX + 38f * scale, windowY + 24.9f * scale,
+                6f * scale, RenderUtil.withAlpha(TEXT_DIM, 0.94f * alpha * brandIntro), FontWeight.REGULAR);
+
+        float categoryY = windowY + NAV_CATEGORY_Y * scale;
+        float rowH = NAV_ROW_H * scale;
+        float indicatorRowH = activeTool == null ? rowH : NAV_TOOL_ROW_H * scale;
+        float indicatorY = windowY + navIndicator * scale;
+        RenderUtil.drawRoundedRect(context, windowX + 10f * scale, indicatorY + 2f * scale,
+                sw - 20f * scale, indicatorRowH - 4f * scale, 7f * scale,
+                RenderUtil.withAlpha(ACCENT, 0.13f * alpha));
+
+        float frame = RenderUtil.getFrameDelta();
+        for (int i = 0; i < categories.length; i++) {
+            float y = categoryY + i * rowH;
+            boolean hovered = hit(mx, my, windowX + 8f * scale, y, sw - 16f * scale, rowH);
+            navHover[i] = RenderUtil.animate(navHover[i], hovered ? 1f : 0f, 0.32f, frame);
+            float active = activeTool == null && activeCategory == i ? 1f : 0f;
+            float emphasis = Math.max(navHover[i], active);
+            int iconColor = RenderUtil.lerpColor(RenderUtil.withAlpha(TEXT_DIM, 0.86f * alpha),
+                    RenderUtil.withAlpha(ACCENT_LIGHT, alpha), emphasis);
+            int textColor = RenderUtil.lerpColor(RenderUtil.withAlpha(TEXT_GRAY, 0.85f * alpha),
+                    RenderUtil.withAlpha(TEXT_WHITE, alpha), emphasis);
+            String categoryIcon = switch (categories[i]) {
+                case VISUAL -> ICON_VISUAL;
+                case UTILS -> ICON_UTILS;
+                case CLIENT -> ICON_CLIENT;
+            };
+            CustomFontRenderer.drawCenteredText(context, categoryIcon, windowX + 22f * scale,
+                    y + (rowH - 11f * scale) * 0.5f, 11f * scale, iconColor, FontWeight.SOLAR_ICONS);
+            CustomFontRenderer.drawText(context, categories[i].getDisplayName(), windowX + 35f * scale,
+                    y + 8.6f * scale, 7.2f * scale, textColor, FontWeight.SEMIBOLD);
+        }
+
+        float separatorY = windowY + 132f * scale;
+        RenderUtil.drawRect(context, windowX + 14f * scale, separatorY, sw - 28f * scale, 0.6f,
+                RenderUtil.withAlpha(0xFFFFFF, 0.065f * alpha));
+
+        float toolsY = windowY + NAV_TOOLS_Y * scale;
+        float toolRowH = NAV_TOOL_ROW_H * scale;
+        List<IntegratedToolPage.Type> visibleTools = visibleTools();
+        for (int i = 0; i < visibleTools.size(); i++) {
+            IntegratedToolPage.Type visibleTool = visibleTools.get(i);
+            renderSidebarAction(context, mx, my, i + 3, toolsY + i * toolRowH, visibleTool.icon(),
+                    visibleTool.title(), visibleTool.iconWeight(), activeTool == visibleTool, alpha);
+        }
+    }
+
+    private void renderSidebarAction(DrawContext context, int mx, int my, int hoverIndex, float y,
+                                     String icon, String name, FontWeight iconWeight, boolean active, float alpha) {
+        float rowH = NAV_TOOL_ROW_H * scale;
+        float sw = SIDEBAR_W * scale;
+        boolean hovered = hit(mx, my, windowX + 8f * scale, y, sw - 16f * scale, rowH);
+        navHover[hoverIndex] = RenderUtil.animate(navHover[hoverIndex], hovered ? 1f : 0f, 0.32f, RenderUtil.getFrameDelta());
+        CustomFontRenderer.drawCenteredText(context, icon, windowX + 22f * scale,
+                y + (rowH - 11f * scale) * 0.5f, 11f * scale,
+                RenderUtil.lerpColor(RenderUtil.withAlpha(TEXT_DIM, 0.86f * alpha),
+                        RenderUtil.withAlpha(ACCENT_LIGHT, alpha), Math.max(navHover[hoverIndex], active ? 1f : 0f)), iconWeight);
+        CustomFontRenderer.drawText(context, name, windowX + 35f * scale, y + 6.6f * scale,
+                7.2f * scale,
+                RenderUtil.lerpColor(RenderUtil.withAlpha(TEXT_GRAY, 0.85f * alpha),
+                        RenderUtil.withAlpha(TEXT_WHITE, alpha), Math.max(navHover[hoverIndex], active ? 1f : 0f)), FontWeight.SEMIBOLD);
+    }
+
+    private void renderHeader(DrawContext context, int mx, int my, float alpha, long now) {
+        float x = mainX();
+        float w = mainW();
+        float h = HEADER_H * scale;
+        RenderUtil.drawRect(context, x, windowY + h - 0.5f, w, 0.5f,
+                RenderUtil.withAlpha(0xFFFFFF, 0.055f * alpha));
+        float intro = intro(now, openTime + 100L, 280L);
+        float rootSize = 7.4f * scale;
+        float currentSize = 7.7f * scale;
+        float breadcrumbIconSize = 12f * scale;
+        CustomFontRenderer.drawCenteredText(context, ICON_PUZZLE, x + 15.5f * scale,
+                centeredTextY(windowY, h, breadcrumbIconSize, FontWeight.SOLAR_ICONS), breadcrumbIconSize,
+                RenderUtil.withAlpha(ACCENT_LIGHT, 0.94f * alpha * intro), FontWeight.SOLAR_ICONS);
+        boolean clientRoot = activeTool == null && categories[activeCategory] == Category.CLIENT && searchQuery.isEmpty();
+        float rootX = x + 27f * scale;
+        String rootName = ClientLanguage.text("categories.client.name", "Клиент");
+        FontWeight rootWeight = clientRoot ? FontWeight.SEMIBOLD : FontWeight.REGULAR;
+        CustomFontRenderer.drawText(context, rootName, rootX, centeredTextY(windowY, h, rootSize, rootWeight),
+                rootSize, RenderUtil.withAlpha(clientRoot ? TEXT_WHITE : TEXT_DIM,
+                        (clientRoot ? 1f : 0.90f) * alpha * intro), rootWeight);
+        String current = !searchQuery.isEmpty() ? ClientLanguage.text("ui.search", "Поиск")
+                : activeTool != null ? activeTool.title() : categories[activeCategory].getDisplayName();
+        if (!clientRoot) {
+            float separatorX = rootX + CustomFontRenderer.getTextWidth(rootName, 7.4f * scale,
+                    clientRoot ? FontWeight.SEMIBOLD : FontWeight.REGULAR) + 9f * scale;
+            float separatorSize = 7.2f * scale;
+            float separatorCenterX = separatorX + 3.4f * scale;
+            CustomFontRenderer.drawCenteredText(context, SolarIcons.CHEVRON_RIGHT, separatorCenterX,
+                    centeredTextY(windowY, h, separatorSize, FontWeight.SOLAR_ICONS) + 0.15f * scale,
+                    separatorSize, RenderUtil.withAlpha(TEXT_DIM, 0.62f * alpha * intro), FontWeight.SOLAR_ICONS);
+            CustomFontRenderer.drawText(context, current, separatorX + 9.5f * scale,
+                    centeredTextY(windowY, h, currentSize, FontWeight.SEMIBOLD),
+                    currentSize, RenderUtil.withAlpha(TEXT_WHITE, alpha * intro), FontWeight.SEMIBOLD);
+        }
+
+        float fieldW = 118f * scale;
+        float fieldH = 19f * scale;
+        float fieldX = windowX + windowW - fieldW - 12f * scale;
+        float fieldY = windowY + (h - fieldH) * 0.5f;
+        boolean hovered = hit(mx, my, fieldX, fieldY, fieldW, fieldH);
+        float focus = Math.max(searchFocus, hovered ? 0.35f : 0f);
+        RenderUtil.drawRoundedRect(context, fieldX, fieldY, fieldW, fieldH, fieldH * 0.5f,
+                RenderUtil.withAlpha(INSET_BG, (0.82f + 0.10f * focus) * alpha));
+        float searchIconSize = 9f * scale;
+        CustomFontRenderer.drawCenteredText(context, ICON_SEARCH, fieldX + 13f * scale,
+                centeredTextY(fieldY, fieldH, searchIconSize, FontWeight.SOLAR_ICONS), searchIconSize,
+                RenderUtil.withAlpha(searchActive ? ACCENT_LIGHT : TEXT_DIM, 0.88f * alpha), FontWeight.SOLAR_ICONS);
+        float textX = fieldX + 25f * scale;
+        float searchTextSize = 6.7f * scale;
+        float textY = centeredTextY(fieldY, fieldH, searchTextSize, FontWeight.SEMIBOLD);
+        if (searchQuery.isEmpty()) {
+            String placeholder = activeTool == null
+                    ? ClientLanguage.text("ui.search_modules", "Поиск модулей")
+                    : ClientLanguage.text("ui.search", "Поиск...");
+            CustomFontRenderer.drawText(context, placeholder, textX, textY,
+                    6.7f * scale, RenderUtil.withAlpha(TEXT_DIM, 0.86f * alpha), FontWeight.SEMIBOLD);
+        } else {
+            String visible = CustomFontRenderer.trimToWidth(searchQuery, fieldW - 37f * scale, 6.7f * scale, FontWeight.SEMIBOLD);
+            RenderUtil.drawAnimatedInputText(context, visible, textX, textY, 6.7f * scale,
+                    RenderUtil.withAlpha(TEXT_WHITE, alpha), FontWeight.SEMIBOLD, typedCharIndex, typedCharStartMs);
+        }
+        if (searchActive && (now / 500L) % 2L == 0L) {
+            float caret = textX + CustomFontRenderer.getTextWidth(searchQuery, 6.7f * scale, FontWeight.SEMIBOLD) + 1f;
+            caret = Math.min(caret, fieldX + fieldW - 9f * scale);
+            RenderUtil.drawRect(context, caret, fieldY + 5.5f * scale, 0.7f, fieldH - 11f * scale,
+                    RenderUtil.withAlpha(TEXT_WHITE, 0.9f * alpha));
+        }
+    }
+
+    private void renderContent(DrawContext context, int mx, int my, float alpha, long now) {
+        float x = contentX();
+        float y = contentY();
+        float w = contentW();
+        float h = contentH();
+        if (activeTool != null) {
+            maxScroll = 0f;
+            scrollbarAlpha = 0f;
+            toolPage.render(context, x, y, w, h, scale, mx, my, alpha, searchQuery);
+            return;
+        }
+        float colW = colWidth();
+        float[] colY = {0f, 0f};
+
+        context.draw();
+        StencilUtil.enableScissor(x - 2f * scale, y - 3f * scale, w + 4f * scale, h + 6f * scale);
+        for (ModuleCard card : cards) {
+            int column = card.column;
+            float cardX = x + column * (colW + GAP * scale);
+            float cardY = y + colY[column] + scrollOffset;
+            float cardH = card.currentHeight(scale);
+            card.setPosition(cardX, cardY, colW);
+            colY[column] += cardH + GAP * scale;
+            if (cardY + cardH < y - 28f * scale || cardY > y + h + 28f * scale) {
+                card.tickOffscreen();
+                continue;
+            }
+            card.render(context, scale, mx, my, alpha, now);
+        }
+        context.draw();
+        StencilUtil.disableScissor();
+
+        float tallest = Math.max(colY[0], colY[1]);
+        maxScroll = Math.max(0f, tallest - h - GAP * scale + 3f * scale);
+        scrollTarget = Math.max(-maxScroll, Math.min(0f, scrollTarget));
+
+        if (cards.isEmpty()) {
+            CustomFontRenderer.drawCenteredText(context, ClientLanguage.text("ui.nothing_found", "Ничего не найдено"),
+                    x + w * 0.5f, y + h * 0.42f, 7f * scale,
+                    RenderUtil.withAlpha(TEXT_DIM, 0.85f * alpha), FontWeight.REGULAR);
+        }
+        if (maxScroll > 0.5f && scrollbarAlpha > 0.02f) {
+            float thumbH = Math.max(20f * scale, h * h / (h + maxScroll));
+            float thumbY = y + (-scrollOffset / maxScroll) * (h - thumbH);
+            RenderUtil.drawRoundedRect(context, windowX + windowW - 4f * scale, thumbY,
+                    2f * scale, thumbH, scale, RenderUtil.withAlpha(ACCENT, 0.42f * alpha * scrollbarAlpha));
+        }
+    }
+
+    private void renderHint(DrawContext context, float alpha, long now) {
+        String desired = null;
+        boolean binding = bindingModule != null || bindingSetting != null;
+        if (binding) {
+            String target = bindingModule != null ? bindingModule.getName() : bindingSetting.getName();
+            desired = ClientLanguage.text("ui.bind", "Бинд") + ": " + target;
+        } else {
+            descriptionCandidate = null;
+        }
+        if (desired != null && !desired.equals(shownDescription)) {
+            shownDescription = desired;
+            descriptionAnimation = Math.min(descriptionAnimation, 0.10f);
+        }
+        descriptionAnimation = RenderUtil.animate(descriptionAnimation, desired == null ? 0f : 1f,
+                desired == null ? 0.16f : 0.25f, RenderUtil.getFrameDelta());
+        if (shownDescription == null || descriptionAnimation < 0.02f) {
+            if (desired == null) shownDescription = null;
+            return;
+        }
+        String draw = shownDescription;
+        float size = 6.7f * scale;
+        float tw = CustomFontRenderer.getTextWidth(draw, size, FontWeight.REGULAR);
+        float pw = Math.min(windowW - 40f * scale, tw + 20f * scale);
+        float ph = 16f * scale;
+        float px = windowX + (windowW - pw) * 0.5f;
+        float eased = RenderUtil.easeOutCubic(descriptionAnimation);
+        float py = windowY + windowH + 7f * scale + (1f - eased) * 8f * scale;
+        float a = alpha * eased;
+        GlassUtil.drawGlassPanel(context, px, py, pw, ph, ph * 0.5f, WINDOW_BG & 0xFFFFFF, 0.88f * a, a * a);
+        RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+        draw = CustomFontRenderer.trimToWidth(draw, pw - 12f * scale, size, FontWeight.REGULAR);
+        CustomFontRenderer.drawCenteredText(context, draw, px + pw * 0.5f, py + (ph - size) * 0.5f,
+                size, RenderUtil.withAlpha(TEXT_WHITE, a), FontWeight.REGULAR);
+    }
+
+    public void hoverDescription(String description) {
+        hoverDescription = description;
+    }
+
+    public boolean isBindingModule(Module module) { return bindingModule == module; }
+    public boolean isBindingSetting(BindSetting setting) { return bindingSetting == setting; }
+
+    public void requestModuleBind(Module module) {
+        bindingModule = module;
+        bindingSetting = null;
+    }
+
+    public void requestSettingBind(BindSetting setting) {
+        bindingSetting = setting;
+        bindingModule = null;
+    }
+
+    public void openColorPicker(ColorSetting setting, float anchorX, float anchorY) {
+        if (picker != null && picker.getSetting() == setting && !picker.isClosing()) {
+            picker.close();
+            return;
+        }
+        picker = new ColorPickerPopup(setting, anchorX, anchorY, virtualW, virtualH);
+    }
+
+    public boolean isPickerOpenFor(ColorSetting setting) {
+        return picker != null && picker.getSetting() == setting && !picker.isClosing();
+    }
+
+    public void setFocusedCard(ModuleCard card) {
+        if (focusedCard != null && focusedCard != card) focusedCard.clearFocus();
+        focusedCard = card;
+    }
+
+    public void toggleExpanded(ModuleCard card) {
+        if (expandedCard == card) {
+            card.setExpanded(false);
+            expandedCard = null;
+        } else {
+            if (expandedCard != null) expandedCard.setExpanded(false);
+            expandedCard = card;
+            card.setExpanded(true);
+            setFocusedCard(card);
+        }
+        if (picker != null) picker.close();
+        EnoughSoundPlayer.playScroll();
+    }
+
+    private void selectCategory(int index) {
+        if (index < 0 || index >= categories.length
+                || contentTransitionPhase != 0
+                || activeTool == null && index == activeCategory && searchQuery.isEmpty()) return;
+        contentTransitionDirection = activeTool != null ? -1 : (Integer.compare(index, activeCategory) == 0 ? 1 : Integer.compare(index, activeCategory));
+        pendingCategory = index;
+        pendingTool = null;
+        searchQuery = "";
+        searchActive = false;
+        contentTransitionPhase = 1;
+        contentTransitionAt = System.currentTimeMillis();
+        EnoughSoundPlayer.playScroll();
+    }
+
+    private void selectTool(IntegratedToolPage.Type type) {
+        if (type == null || !isToolVisible(type) || contentTransitionPhase != 0 || activeTool == type) return;
+        contentTransitionDirection = 1;
+        pendingTool = type;
+        pendingCategory = -1;
+        searchQuery = "";
+        searchActive = false;
+        contentTransitionPhase = 1;
+        contentTransitionAt = System.currentTimeMillis();
+        EnoughSoundPlayer.playScroll();
+    }
+
+    private void updateContentTransition(long now) {
+        if (contentTransitionPhase == 1 && now - contentTransitionAt >= 145L) {
+            closeCards();
+            if (pendingTool != null) {
+                activeTool = pendingTool;
+                toolPage.activate(pendingTool);
+            } else if (pendingCategory >= 0) {
+                activeTool = null;
+                activeCategory = pendingCategory;
+                // The content transition already supplies the horizontal entrance. Keeping
+                // card intros completed avoids a second, unrelated vertical reveal.
+                rebuildCards(contentTransitionDirection, now - 5000L);
+            }
+            scrollOffset = scrollTarget = 0f;
+            pendingTool = null;
+            pendingCategory = -1;
+            contentTransitionPhase = 2;
+            contentTransitionAt = now;
+        } else if (contentTransitionPhase == 2 && now - contentTransitionAt >= 365L) {
+            contentTransitionPhase = 0;
+        }
+    }
+
+    private void closeCards() {
+        if (expandedCard != null) expandedCard.setExpanded(false);
+        expandedCard = null;
+        setFocusedCard(null);
+        if (picker != null) picker.close();
+    }
+
+    private float navTargetBaseY() {
+        return activeTool == null
+                ? NAV_CATEGORY_Y + activeCategory * NAV_ROW_H
+                : NAV_TOOLS_Y + Math.max(0, visibleTools().indexOf(activeTool)) * NAV_TOOL_ROW_H;
+    }
+
+    private static boolean isToolVisible(IntegratedToolPage.Type type) {
+        return !ServerRestrictions.isToolBlocked(type.featureId());
+    }
+
+    private static List<IntegratedToolPage.Type> visibleTools() {
+        return Arrays.stream(IntegratedToolPage.Type.values())
+                .filter(MenuScreen::isToolVisible)
+                .toList();
+    }
+
+    private int indexOf(Category category) {
+        for (int i = 0; i < categories.length; i++) if (categories[i] == category) return i;
+        return 0;
+    }
+
+    private void scrollToCard(ModuleCard target) {
+        float[] columns = {0f, 0f};
+        for (ModuleCard card : cards) {
+            if (card == target) {
+                float desired = -(columns[card.column] - contentH() * 0.18f);
+                scrollTarget = Math.max(-Math.max(maxScroll, columns[card.column]), Math.min(0f, desired));
+                return;
+            }
+            columns[card.column] += card.currentHeight(scale) + GAP * scale;
+        }
+    }
+
+    private void focusSearchResult() {
+        if (activeTool != null || cards.isEmpty()) return;
+        ModuleCard target = cards.get(0);
+        Module module = target.getModule();
+        activeCategory = indexOf(module.getCategory());
+        searchQuery = "";
+        searchActive = false;
+        closeCards();
+        rebuildCards(0, System.currentTimeMillis() + 20L);
+        target = cardCache.get(module);
+        expandedCard = target;
+        target.setExpanded(true);
+        setFocusedCard(target);
+        scrollToCard(target);
+        target.highlight();
+    }
+
+    private void startClosing() {
+        if (closing) return;
+        captureTransientState();
+        StencilUtil.resetRenderState();
+        closing = true;
+        EnoughSoundPlayer.playMenuClose();
+        closeStart = System.currentTimeMillis();
+        bindingModule = null;
+        bindingSetting = null;
+        if (picker != null) picker.close();
+    }
+
+    @Override
+    public void removed() {
+        captureTransientState();
+        toolPage.close();
+        StencilUtil.resetRenderState();
+        super.removed();
+    }
+
+    private void captureTransientState() {
+        if (transientStateCaptured) return;
+        transientStateCaptured = true;
+        Category category = categories.length == 0
+                ? null
+                : categories[Math.max(0, Math.min(categories.length - 1, activeCategory))];
+        String expandedModuleId = expandedCard == null ? null : expandedCard.getModule().getId();
+        ModuleCard.TransientState cardState = expandedCard == null
+                ? null
+                : expandedCard.captureTransientState();
+        transientState = new TransientMenuState(
+                System.currentTimeMillis(), category, activeTool, searchQuery,
+                scrollTarget, expandedModuleId, cardState);
+    }
+
+    private void restoreTransientState(TransientMenuState state) {
+        scrollOffset = scrollTarget = state.scrollTarget();
+        if (activeTool != null || state.expandedModuleId() == null) return;
+        for (Map.Entry<Module, ModuleCard> entry : cardCache.entrySet()) {
+            if (!entry.getKey().getId().equals(state.expandedModuleId())) continue;
+            ModuleCard card = entry.getValue();
+            if (!cards.contains(card)) return;
+            expandedCard = card;
+            card.restoreTransientState(state.cardState());
+            setFocusedCard(card);
+            return;
+        }
+    }
+
+    private static TransientMenuState recentTransientState() {
+        TransientMenuState state = transientState;
+        if (state == null) return null;
+        if (System.currentTimeMillis() - state.savedAt() <= TRANSIENT_STATE_TTL_MS) return state;
+        transientState = null;
+        return null;
+    }
+
+    private record TransientMenuState(long savedAt, Category category,
+                                      IntegratedToolPage.Type tool, String searchQuery,
+                                      float scrollTarget, String expandedModuleId,
+                                      ModuleCard.TransientState cardState) {
+    }
+
+    private boolean canInteract() {
+        return !closing && System.currentTimeMillis() - openTime > 230L;
+    }
+
+    @Override
+    public boolean keyPressed(int key, int scanCode, int modifiers) {
+        if (bindingModule != null) {
+            bindingModule.setKeyBind(isUnbindKey(key) ? BindKeyUtil.NONE : key);
+            bindingModule = null;
+            EnoughSoundPlayer.playScroll();
+            return true;
+        }
+        if (bindingSetting != null) {
+            if (isUnbindKey(key)) bindingSetting.unbind(); else bindingSetting.set(key);
+            bindingSetting = null;
+            EnoughSoundPlayer.playScroll();
+            return true;
+        }
+        if (hasControlDown() && key == GLFW.GLFW_KEY_F) {
+            searchActive = true;
+            return true;
+        }
+        if (searchActive) {
+            if (key == GLFW.GLFW_KEY_ESCAPE) {
+                searchActive = false;
+                if (!searchQuery.isEmpty()) {
+                    searchQuery = "";
+                    if (activeTool == null) rebuildCards(0, System.currentTimeMillis() - 100L);
+                }
+                return true;
+            }
+            if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
+                focusSearchResult();
+                return true;
+            }
+            if (key == GLFW.GLFW_KEY_BACKSPACE) {
+                if (!searchQuery.isEmpty()) {
+                    searchQuery = searchQuery.substring(0, searchQuery.length() - 1);
+                    typedCharIndex = -1;
+                    if (activeTool == null) rebuildCards(0, System.currentTimeMillis() - 90L);
+                    EnoughSoundPlayer.playScroll();
+                }
+                return true;
+            }
+        }
+        if (picker != null && !picker.isClosing() && key == GLFW.GLFW_KEY_ESCAPE) {
+            picker.close();
+            return true;
+        }
+        if (activeTool != null && toolPage.keyPressed(key)) return true;
+        if (focusedCard != null && focusedCard.keyPressed(key)) return true;
+        if (key == GLFW.GLFW_KEY_ESCAPE) {
+            startClosing();
+            return true;
+        }
+        return super.keyPressed(key, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean charTyped(char chr, int modifiers) {
+        if (searchActive) {
+            if (!Character.isISOControl(chr) && searchQuery.length() < 40) {
+                typedCharIndex = searchQuery.length();
+                typedCharStartMs = System.currentTimeMillis();
+                searchQuery += chr;
+                if (activeTool == null) rebuildCards(0, System.currentTimeMillis() - 90L);
+                EnoughSoundPlayer.playScroll();
+            }
+            return true;
+        }
+        if (!canInteract()) return true;
+        if (activeTool != null && toolPage.charTyped(chr)) return true;
+        if (focusedCard != null && focusedCard.charTyped(chr)) return true;
+        return super.charTyped(chr, modifiers);
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        float mx = ScreenScaleUtil.screenToVirtual(mouseX);
+        float my = ScreenScaleUtil.screenToVirtual(mouseY);
+        if (bindingModule != null) {
+            bindingModule.setKeyBind(BindKeyUtil.mouseButtonToCode(button));
+            bindingModule = null;
+            EnoughSoundPlayer.playScroll();
+            return true;
+        }
+        if (bindingSetting != null) {
+            bindingSetting.set(BindKeyUtil.mouseButtonToCode(button));
+            bindingSetting = null;
+            EnoughSoundPlayer.playScroll();
+            return true;
+        }
+        if (!canInteract()) return true;
+        if (picker != null && !picker.isClosing()) {
+            if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+                picker.close();
+                return true;
+            }
+            if (picker.mouseClicked(mx, my, button)) return true;
+            picker.close();
+            if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) return true;
+        }
+
+        float sw = SIDEBAR_W * scale;
+        if (hit(mx, my, windowX, windowY, sw, windowH)) {
+            float rowH = NAV_ROW_H * scale;
+            float categoryY = windowY + NAV_CATEGORY_Y * scale;
+            for (int i = 0; i < categories.length; i++) {
+                if (hit(mx, my, windowX + 8f * scale, categoryY + i * rowH, sw - 16f * scale, rowH)) {
+                    selectCategory(i);
+                    return true;
+                }
+            }
+            float toolsY = windowY + NAV_TOOLS_Y * scale;
+            float toolRowH = NAV_TOOL_ROW_H * scale;
+            List<IntegratedToolPage.Type> types = visibleTools();
+            int visibleToolCount = types.size();
+            for (int i = 0; i < visibleToolCount; i++) {
+                if (hit(mx, my, windowX + 8f * scale, toolsY + i * toolRowH, sw - 16f * scale, toolRowH)) {
+                    if (i < types.size()) selectTool(types.get(i));
+                    return true;
+                }
+            }
+            return true;
+        }
+
+        float fieldW = 118f * scale;
+        float fieldH = 19f * scale;
+        float fieldX = windowX + windowW - fieldW - 12f * scale;
+        float fieldY = windowY + (HEADER_H * scale - fieldH) * 0.5f;
+        if (hit(mx, my, fieldX, fieldY, fieldW, fieldH)) {
+            searchActive = true;
+            setFocusedCard(null);
+            return true;
+        }
+
+        if (hit(mx, my, contentX() - 2f * scale, contentY() - 3f * scale,
+                contentW() + 4f * scale, contentH() + 6f * scale)) {
+            if (activeTool != null) {
+                searchActive = false;
+                return toolPage.mouseClicked(mx, my, button);
+            }
+            searchActive = false;
+            for (ModuleCard card : cards) {
+                if (card.contains(mx, my, scale)) {
+                    setFocusedCard(card);
+                    if (card.mouseClicked(mx, my, button, scale)) dragCard = card;
+                    return true;
+                }
+            }
+            setFocusedCard(null);
+            return true;
+        }
+        if (!hit(mx, my, windowX, windowY, windowW, windowH)) {
+            setFocusedCard(null);
+            toolPage.clearFocus();
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        float mx = ScreenScaleUtil.screenToVirtual(mouseX);
+        float my = ScreenScaleUtil.screenToVirtual(mouseY);
+        if (picker != null) picker.mouseReleased();
+        if (dragCard != null) {
+            dragCard.mouseReleased(mx, my, button, scale);
+            dragCard = null;
+        }
+        if (activeTool != null && toolPage.mouseReleased(button)) return true;
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+        if (!canInteract()) return true;
+        float mx = ScreenScaleUtil.screenToVirtual(mouseX);
+        float my = ScreenScaleUtil.screenToVirtual(mouseY);
+        if (picker != null && !picker.isClosing() && picker.mouseDragged(mx, my)) return true;
+        if (dragCard != null && dragCard.mouseDragged(mx, my, scale)) return true;
+        if (activeTool != null && toolPage.mouseDragged(mx, my, button,
+                (float) deltaX / fixedScreenScale, (float) deltaY / fixedScreenScale)) return true;
+        return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        if (!canInteract()) return true;
+        float mx = ScreenScaleUtil.screenToVirtual(mouseX);
+        float my = ScreenScaleUtil.screenToVirtual(mouseY);
+        if (hit(mx, my, contentX() - 2f * scale, contentY() - 3f * scale,
+                contentW() + 4f * scale, contentH() + 6f * scale)) {
+            if (activeTool != null) return toolPage.mouseScrolled(mx, my, verticalAmount);
+            for (ModuleCard card : cards) {
+                if (card.contains(mx, my, scale) && card.mouseScrolled(mx, my, verticalAmount, scale)) return true;
+            }
+            scrollTarget += (float) verticalAmount * 22f * scale;
+            scrollTarget = Math.max(-maxScroll, Math.min(0f, scrollTarget));
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+    }
+
+    private int categoryCount(Category category) {
+        int count = 0;
+        for (Module module : cardCache.keySet()) if (module.getCategory() == category) count++;
+        return count;
+    }
+
+    private static boolean isUnbindKey(int key) {
+        return key == GLFW.GLFW_KEY_ESCAPE || key == GLFW.GLFW_KEY_DELETE || key == GLFW.GLFW_KEY_BACKSPACE;
+    }
+
+    private static boolean hit(float mx, float my, float x, float y, float w, float h) {
+        return mx >= x && mx <= x + w && my >= y && my <= y + h;
+    }
+
+    private static float centeredTextY(float boxY, float boxHeight, float fontSize, FontWeight weight) {
+        return boxY + (boxHeight - CustomFontRenderer.getTextHeight(fontSize, weight)) * 0.5f;
+    }
+
+    private static float intro(long now, long start, long duration) {
+        return clamp((now - start) / (float) duration);
+    }
+
+    private static float clamp(float value) {
+        return Math.max(0f, Math.min(1f, value));
     }
 }
